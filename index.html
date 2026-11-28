@@ -184,7 +184,14 @@ const Host={
 /* ===== iPad描画（ドット絵の馬が走る）— 親端末用 ===== */
 const IPad={
  last:null,tick:0,
- on(m){if(m.t==="frame")this.tick++;else{this.cur=null;this.prev=null}if(m.t==="card")Host.horses.forEach(h=>this.horseFrames(h));this.last=m;if(ipadOn)this.draw(m)},
+ on(m){
+  const now=performance.now();
+  if(m.t==="frame")this.tick++;
+  if(m.t==="card"){Host.horses.forEach(h=>this.horseFrames(h));Object.assign(this,{finAt:{},cur:null,prev:null,climax:false,cam:null,banner:null,photo:null,goalDone:false,holdUntil:0,dust:[]})}
+  this.last=m;
+  // ゴールの演出（写真判定など）の間は、結果の画面を待たせる
+  if(m.t==="result"&&now<this.holdUntil){setTimeout(()=>{if(this.last===m&&ipadOn)this.draw(m)},this.holdUntil-now);return}
+  if(ipadOn)this.draw(m)},
  draw(m){
   const c=$("#ipadCanvas"),g=c.getContext("2d"),W=c.width,H=c.height,F='"DotGothic16",monospace';
   const hs=Host.horses,txt=(t,x,y,sz,col="#fff",al="left")=>{g.font=`${sz}px ${F}`;g.fillStyle=col;g.textAlign=al;g.fillText(t,x,y)};
@@ -198,7 +205,7 @@ const IPad={
   if(m.t==="result"){txt("結果",W-24,44,26,"#fff","right");m.order.forEach((no,i)=>{const y=80+i*((H-130)/m.order.length);txt(i+1+"着",30,y+26,28,"#ffd84a");this.chip(g,no,110,y,F);txt(hs[no-1].name,170,y+26,26)});
    txt(`単勝 ${m.odds?m.odds.toFixed(1)+"倍":"的中なし"}`,W/2,H-24,24,"#9fd0aa","center");return}
   // frame: レース（描くのは raceLoop。ここでは受け取った位置を覚えるだけ）
-  this.prev=this.cur||m;this.cur=m;this.curAt=performance.now();if(this.prev===m)this.dust=[];
+  this.prev=this.cur||m;this.cur=m;this.curAt=performance.now();
   if(!this.loop)this.startLoop();
  },
  sprites:{},
@@ -223,42 +230,87 @@ const IPad={
  },
  startLoop(){
   const step=()=>{
-   if(!this.cur||this.last.t!=="frame"){this.loop=null;return}
-   if(ipadOn){const t0=performance.now();this.drawRace();const dt=performance.now()-t0;
+   if(!this.cur||(this.last.t!=="frame"&&performance.now()>=this.holdUntil)){this.loop=null;return}
+   if(ipadOn&&(this.last.t==="frame"||this.last.t==="result")){const t0=performance.now();this.drawRace();const dt=performance.now()-t0;
     const pf=this.perf||(this.perf=window.dotKeibaPerf={n:0,sum:0,max:0});pf.n++;pf.sum+=dt;pf.max=Math.max(pf.max,dt)}
    this.loop=requestAnimationFrame(step)};
   this.loop=requestAnimationFrame(step);
  },
+ /* 着差の言い方。このゲームの馬は1秒に約100m進む（本物の約6倍）ので、1馬身＝16mで数える */
+ margin(m){const b=m/16;return b<.08?"ハナ":b<.17?"アタマ":b<.3?"クビ":b<.6?"1/2馬身":b<.85?"3/4馬身":b<10?Math.round(b)+"馬身":"大差"},
  drawRace(){
-  const c=$("#ipadCanvas"),g=c.getContext("2d"),W=c.width,H=c.height,F='"DotGothic16",monospace',hs=Host.horses,m=this.cur;
-  const a=Math.min(1,(performance.now()-this.curAt)/70),pos={};
+  const c=$("#ipadCanvas"),g=c.getContext("2d"),W=c.width,H=c.height,F='"DotGothic16",monospace',hs=Host.horses,m=this.cur,now=performance.now();
+  const txt=(t,x,y,sz,col="#fff",al="left")=>{g.font=`${sz}px ${F}`;g.fillStyle=col;g.textAlign=al;g.fillText(t,x,y)};
+  // 写真判定の間は、止めた絵にセピアをかけて見せる
+  if(this.photo&&now<this.photo.until){const ph=this.photo;
+   g.drawImage(ph.snap,0,0);g.save();g.globalCompositeOperation="color";g.fillStyle="#a8865a";g.fillRect(0,64,W,H-64);g.restore();
+   g.fillStyle="#0004";g.fillRect(0,64,W,H-64);g.fillStyle="#ff3b3b";g.fillRect(ph.line,64,3,H-64);
+   const blink=Math.floor(now/400)%2;g.fillStyle="#000a";g.fillRect(W/2-170,H/2-50,340,84);txt("写真判定",W/2,H/2+10,48,blink?"#fff":"#ffd84a","center");return}
+  const a=Math.min(1,(now-this.curAt)/70),pos={};
   this.prev.rank.forEach(r=>pos[r.no]=r.p);m.rank.forEach(r=>pos[r.no]=(pos[r.no]??r.p)+(r.p-(pos[r.no]??r.p))*a);
+  // ゴールした馬は止めずに、そのまま走り抜けさせる（見た目だけ）
+  const fa=this.finAt||(this.finAt={});m.rank.forEach(r=>{if(r.fin){fa[r.no]??=now;const t=(now-fa[r.no])/1000;pos[r.no]=L+25*t+58*(1-Math.exp(-t/.9))}});  // 秒速90mから25mへ、だんだん速度を落とす
+  const lead=Math.max(...Object.values(pos));
+  if(!this.climax&&L-lead<=400){this.climax=true;this.banner={t:"最後の直線！",until:now+1300}}
   g.imageSmoothingEnabled=false;
-  g.fillStyle="#0c120e";g.fillRect(0,0,W,64);
-  g.font=`32px ${F}`;g.fillStyle="#ffd84a";g.textAlign="left";g.fillText(`第${Host.race}レース`,24,44);
-  g.font=`26px ${F}`;g.fillStyle="#fff";g.textAlign="right";g.fillText(m.left?`残り ${m.left}m`:"ゴール！",W-24,44);
-  const top=64,n=hs.length,lh=(H-top-24)/n,sc=3,sz=HORSE_SPRITE.size,x0=112,x1=W-150,goal=x1+sz*sc*.95;
-  // 芝（2色の縞）と内ラチ
-  for(let y=top;y<H;y+=16){g.fillStyle=((y-top)/16)%2?"#2f8f4e":"#2a8447";g.fillRect(0,y,W,16)}
-  g.fillStyle="#f4f4f0";g.fillRect(0,top+4,W,4);for(let x=0;x<W;x+=48)g.fillRect(x,top+4,4,14);
-  g.fillStyle="#fff";g.fillRect(goal,top,8,H-top);
+  g.fillStyle="#0c120e";g.fillRect(0,0,W,64);txt(`第${Host.race}レース`,24,44,32,"#ffd84a");
+  txt(m.left?`残り ${m.left}m`:"ゴール！",W-24,44,26,"#fff","right");
+  const top=64,n=hs.length,sz=HORSE_SPRITE.size,dust=this.dust||(this.dust=[]);
+  let sc,X,lh,laneTop;
+  if(!this.climax){ // 道中：コース全体を真横から
+   sc=3;lh=(H-top-24)/n;laneTop=top+24;const x0=112,x1=W-150;X=p=>x0+p/L*(x1-x0)+31*sc;
+   for(let y=top;y<H;y+=16){g.fillStyle=((y-top)/16)%2?"#2f8f4e":"#2a8447";g.fillRect(0,y,W,16)}
+   g.fillStyle="#f4f4f0";g.fillRect(0,top+4,W,4);for(let x=0;x<W;x+=48)g.fillRect(x,top+4,4,14);
+   g.fillStyle="#fff";g.fillRect(X(L),top,8,H-top);
+  }else{ // 最後の直線：先頭と、いちばん賭けが集まった馬が入るように寄って追う
+   sc=5;const st=104;laneTop=top+72;lh=(H-laneTop-16)/n;
+   const pool=Host.pool||{},fav=+Object.keys(pool).sort((x,y)=>pool[y]-pool[x])[0]||null;
+   const lo=Math.min(lead,fav&&pos[fav]!=null?pos[fav]:lead)-3,hi=lead+4;
+   const ppm=Math.max(7,Math.min(16,(W-st-380)/Math.max(1,hi-lo))),cam=(lo+hi)/2;
+   const cx=st+(W-st)*.5;if(!this.cam)this.cam={c:cam,k:ppm};this.cam.k+=(ppm-this.cam.k)*.05;
+   // ゴールした後は、速度を落としていく馬群の真ん中を追う
+   const ps=Object.values(pos);
+   this.cam.c+=((this.goalDone?(Math.min(...ps)+Math.max(...ps))/2:cam)-this.cam.c)*.12;
+   if(!this.goalDone)this.cam.c=Math.max(this.cam.c,lead-(W-40-cx)/this.cam.k);  // 先頭の鼻先は必ず画面に入れる
+   const cc=this.cam.c,k=this.cam.k;X=p=>cx+(p-cc)*k;
+   // 観客席（遠いのでゆっくり流れる）
+   g.fillStyle="#3b3f4a";g.fillRect(0,top,W,44);const off=Math.round(cc*k*.25);
+   const crowd=["#e05050","#f0c040","#5080e0","#f4f4f0","#50b060","#e080b0"];
+   for(let x=-(off%8)-8;x<W;x+=8)for(let y=top+4;y<top+40;y+=8){const id=Math.floor((x+off)/8)*31+y*7;g.fillStyle=crowd[Math.abs(id)%6];g.fillRect(x+2,y+2+(Math.floor(now/180+id)%2),4,4)}
+   g.fillStyle="#1f2329";g.fillRect(0,top+44,W,6);
+   // 芝：刈り目の縦じま（5mごと）で速さを出す
+   g.fillStyle="#2a8447";g.fillRect(0,top+50,W,H-top-50);
+   for(let p=Math.floor((cc-cx/k)/5)*5;X(p)<W;p+=5){if(Math.round(p/5)%2){g.fillStyle="#30924f";g.fillRect(Math.round(X(p)),top+50,Math.ceil(5*k),H-top-50)}}
+   // 内ラチ（2mごとの柱）
+   g.fillStyle="#f4f4f0";g.fillRect(0,top+56,W,5);for(let p=Math.floor((cc-cx/k)/2)*2;X(p)<W;p+=2)g.fillRect(Math.round(X(p)),top+56,5,18);
+   // 残り距離の標識とゴール板
+   [400,300,200,100].forEach(d=>{const x=Math.round(X(L-d));if(x>-60&&x<W+60){g.fillStyle="#f4f4f0";g.fillRect(x,top+20,6,40);g.fillStyle="#d7262e";g.fillRect(x-18,top+8,42,20);txt(String(d),x+3,top+25,18,"#fff","center")}});
+   const gx=Math.round(X(L));if(gx<W+40){g.fillStyle="#fff";g.fillRect(gx,top+50,6,H-top-50);g.fillRect(gx-2,top,10,60);g.fillStyle="#d7262e";g.beginPath();g.arc(gx+3,top+8,14,0,7);g.fill();txt("G",gx+3,top+15,18,"#fff","center")}
+  }
   // 左の列：番号と馬の顔
-  g.fillStyle="#0c120ecc";g.fillRect(0,top+20,104,H-top-20);
-  const dust=this.dust||(this.dust=[]),now=performance.now();
-  // 奥の馬から順に描く
+  g.fillStyle="#0c120ecc";g.fillRect(0,laneTop-4,104,H-laneTop+4);
+  // 奥の馬から順に描く（馬の鼻先が位置 p）
   for(let i=0;i<n;i++){const h=hs[i],p=pos[h.no]??0,fr=this.horseFrames(h);
-   const base=Math.round(top+24+(i+1)*lh),x=Math.round((x0+p/L*(x1-x0))/sc)*sc;
-   const k=Math.floor(p/L*48*8+h.no*3)%8;
-   this.chip(g,h.no,6,base-lh/2-17,F);this.faceTile(g,h,45,Math.round(base-lh/2-27));
+   const base=Math.round(laneTop+(i+1)*lh),x=Math.round((X(p)-31*sc)/sc)*sc,k=Math.floor(p/L*48*8+h.no*3)%8;
+   this.chip(g,h.no,6,Math.round(laneTop+(i+.5)*lh-17),F);this.faceTile(g,h,45,Math.round(laneTop+(i+.5)*lh-27));
+   if(x>W||x+sz*sc<104)continue;
    g.fillStyle="#0003";g.fillRect(x+4*sc,base-sc,22*sc,sc);
-   // 土ぼこり：後ろ脚のあたりから、走っている間だけ出す
-   if(p>0&&p<L&&(k===1||k===2)&&Math.random()<.5)dust.push({x:x+(6+Math.random()*4)*sc,y:base-sc*(1+Math.random()*2),t:now,v:.02+Math.random()*.03});
+   if(p>0&&(k===1||k===2)&&Math.random()<.5)dust.push({p:p-(this.climax?6:26)+Math.random()*2,y:base-sc*(1+Math.random()*2),t:now,v:.02+Math.random()*.03});
    g.drawImage(fr[k],x,base-31*sc,sz*sc,sz*sc);
-   const r=m.rank.find(r=>r.no===h.no);if(r&&r.fin){g.font=`22px ${F}`;g.fillStyle="#ffd84a";g.textAlign="left";g.fillText(r.fin+"着",Math.min(x+sz*sc,W-60),base-50)}}
-  // 土ぼこりは0.5秒で消える。4ピクセル単位で描いてドットにそろえる
+   const r=m.rank.find(r=>r.no===h.no);if(r&&r.fin)txt(r.fin+"着",Math.min(x+sz*sc,W-60),base-sz*sc*.55,22,"#ffd84a")}
+  // 土ぼこり（地面に残るので位置はmで持つ）。0.5秒で消える
   for(let j=dust.length-1;j>=0;j--){const d=dust[j],age=(now-d.t)/500;if(age>=1){dust.splice(j,1);continue}
    g.fillStyle=`rgba(214,196,150,${(1-age)*.8})`;const s=age<.5?sc:sc*2;
-   g.fillRect(Math.round((d.x-age*30)/sc)*sc,Math.round((d.y-age*d.v*400)/sc)*sc,s,s)}
+   g.fillRect(Math.round(X(d.p)/sc)*sc,Math.round((d.y-age*d.v*400)/sc)*sc,s,s)}
+  // ゴール：着差を出す。1着と2着が1m未満なら写真判定
+  const fins=m.rank.filter(r=>r.fin).sort((x,y)=>x.fin-y.fin);
+  if(!this.goalDone&&fins.length){this.goalDone=true;const w=fins[0].no;
+   const mg=fins.length>1?0:L-Math.max(...m.rank.filter(r=>r.no!==w).map(r=>r.p)),label=this.margin(mg);
+   if(mg<3){const snap=document.createElement("canvas");snap.width=W;snap.height=H;snap.getContext("2d").drawImage(c,0,0);
+    this.photo={snap,line:Math.round(X(L)),until:now+2600};this.banner={t:`1着 ${w}番　${label}差`,until:now+2600+2200};this.holdUntil=now+2600+2200}
+   else{this.banner={t:`1着 ${w}番　${label}`,until:now+2200};this.holdUntil=now+2200}}
+  // 大きな文字の帯
+  if(this.banner&&now<this.banner.until&&!(this.photo&&now<this.photo.until)){g.fillStyle="#000b";g.fillRect(0,H/2-46,W,84);txt(this.banner.t,W/2,H/2+14,48,"#ffd84a","center")}
  },
  /* 馬の横顔（16x16を3倍）。枠は勝負服の色 */
  faceTile(g,h,x,y){const f=this.horseFrames(h).face;g.imageSmoothingEnabled=false;
