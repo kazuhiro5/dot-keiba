@@ -198,7 +198,7 @@ const IPad={
   if(m.t==="result"){txt("結果",W-24,44,26,"#fff","right");m.order.forEach((no,i)=>{const y=80+i*((H-130)/m.order.length);txt(i+1+"着",30,y+26,28,"#ffd84a");this.chip(g,no,110,y,F);txt(hs[no-1].name,170,y+26,26)});
    txt(`単勝 ${m.odds?m.odds.toFixed(1)+"倍":"的中なし"}`,W/2,H-24,24,"#9fd0aa","center");return}
   // frame: レース（描くのは raceLoop。ここでは受け取った位置を覚えるだけ）
-  this.prev=this.cur||m;this.cur=m;this.curAt=performance.now();
+  this.prev=this.cur||m;this.cur=m;this.curAt=performance.now();if(this.prev===m)this.dust=[];
   if(!this.loop)this.startLoop();
  },
  sprites:{},
@@ -213,11 +213,12 @@ const IPad={
    [R.PANT]:"#ececec",[R.BOOT]:"#1e1e22",[R.HOOF]:"#3c322d",[R.CLOTH]:"#f5f5f0",[R.EYE]:"#0a0a0a"};
   const C="0123456789abcdefghijklmnopqrstuvwxyz",ctx=document.createElement("canvas").getContext("2d"),rgb={};
   for(const k in pal){ctx.fillStyle=pal[k];ctx.fillRect(0,0,1,1);rgb[k]=ctx.getImageData(0,0,1,1).data}
-  const out=sp.frames.map(str=>{
+  const out=[...sp.frames,sp.face].map((str,fi)=>{const n=fi<sp.frames.length?sp.size:sp.faceSize;
    const px=[];for(let i=0;i<str.length;i++){const ch=str[i];if(ch==="~"){const k=C.indexOf(str[i+1]),v=C.indexOf(str[i+2]);for(let j=0;j<k;j++)px.push(v);i+=2}else px.push(C.indexOf(ch))}
    const cv=document.createElement("canvas");cv.width=cv.height=n;const g=cv.getContext("2d"),img=g.createImageData(n,n);
    px.forEach((v,i)=>{if(v){const q=rgb[v];img.data.set(q,i*4)}});
    g.putImageData(img,0,0);return cv});
+  out.face=out.pop();  // 左の列に出す横顔（16x16）
   return this.sprites[key]=out;
  },
  startLoop(){
@@ -236,19 +237,28 @@ const IPad={
   g.fillStyle="#0c120e";g.fillRect(0,0,W,64);
   g.font=`32px ${F}`;g.fillStyle="#ffd84a";g.textAlign="left";g.fillText(`第${Host.race}レース`,24,44);
   g.font=`26px ${F}`;g.fillStyle="#fff";g.textAlign="right";g.fillText(m.left?`残り ${m.left}m`:"ゴール！",W-24,44);
-  const top=64,n=hs.length,lh=(H-top-24)/n,sc=2,x0=48,x1=W-150,goal=x1+64*sc*.92;
+  const top=64,n=hs.length,lh=(H-top-24)/n,sc=4,sz=HORSE_SPRITE.size,x0=112,x1=W-150,goal=x1+sz*sc*.95;
   // 芝（2色の縞）と内ラチ
   for(let y=top;y<H;y+=16){g.fillStyle=((y-top)/16)%2?"#2f8f4e":"#2a8447";g.fillRect(0,y,W,16)}
   g.fillStyle="#f4f4f0";g.fillRect(0,top+4,W,4);for(let x=0;x<W;x+=48)g.fillRect(x,top+4,4,14);
-  g.fillStyle="#fff";g.fillRect(goal,top,6,H-top);
+  g.fillStyle="#fff";g.fillRect(goal,top,8,H-top);
+  // 左の列：番号と馬の顔
+  g.fillStyle="#0c120ecc";g.fillRect(0,top+20,104,H-top-20);
+  const dust=this.dust||(this.dust=[]),now=performance.now();
   // 奥の馬から順に描く
   for(let i=0;i<n;i++){const h=hs[i],p=pos[h.no]??0,fr=this.horseFrames(h);
-   const base=Math.round(top+24+(i+1)*lh),x=Math.round(x0+p/L*(x1-x0));
-   const k=Math.floor(p/L*40*8+h.no*3)%8;
-   g.fillStyle="#0003";g.beginPath();g.ellipse(x+31*sc,base-2,22*sc,3*sc,0,0,7);g.fill();
-   g.drawImage(fr[k],x,base-62*sc,64*sc,64*sc);
-   this.chip(g,h.no,8,base-40,F);
-   const r=m.rank.find(r=>r.no===h.no);if(r&&r.fin){g.font=`22px ${F}`;g.fillStyle="#ffd84a";g.textAlign="left";g.fillText(r.fin+"着",Math.min(x+64*sc,W-60),base-50)}}
+   const base=Math.round(top+24+(i+1)*lh),x=Math.round((x0+p/L*(x1-x0))/sc)*sc;
+   const k=Math.floor(p/L*48*8+h.no*3)%8;
+   this.chip(g,h.no,6,base-lh/2-17,F);{const fy=Math.round(base-lh/2-27);g.fillStyle="#f4f4f0";g.fillRect(44,fy-1,56,56);g.fillStyle=h.silk;g.fillRect(45,fy,54,54);g.fillStyle="#dfe9e0";g.fillRect(48,fy+3,48,48);g.drawImage(fr.face,48,fy+3,48,48)}
+   g.fillStyle="#0003";g.fillRect(x+4*sc,base-sc,22*sc,sc);
+   // 土ぼこり：後ろ脚のあたりから、走っている間だけ出す
+   if(p>0&&p<L&&(k===1||k===2)&&Math.random()<.5)dust.push({x:x+(6+Math.random()*4)*sc,y:base-sc*(1+Math.random()*2),t:now,v:.02+Math.random()*.03});
+   g.drawImage(fr[k],x,base-31*sc,sz*sc,sz*sc);
+   const r=m.rank.find(r=>r.no===h.no);if(r&&r.fin){g.font=`22px ${F}`;g.fillStyle="#ffd84a";g.textAlign="left";g.fillText(r.fin+"着",Math.min(x+sz*sc,W-60),base-50)}}
+  // 土ぼこりは0.5秒で消える。4ピクセル単位で描いてドットにそろえる
+  for(let j=dust.length-1;j>=0;j--){const d=dust[j],age=(now-d.t)/500;if(age>=1){dust.splice(j,1);continue}
+   g.fillStyle=`rgba(214,196,150,${(1-age)*.8})`;const s=age<.5?sc:sc*2;
+   g.fillRect(Math.round((d.x-age*30)/sc)*sc,Math.round((d.y-age*d.v*400)/sc)*sc,s,s)}
  },
  chip(g,no,x,y,F){const[bg,fg]=GATE[no-1];g.fillStyle=bg;g.fillRect(x,y,34,34);g.strokeStyle="#0005";g.lineWidth=2;g.strokeRect(x,y,34,34);g.fillStyle=fg;g.font=`22px ${F}`;g.textAlign="center";g.fillText(no,x+17,y+26)}
 };

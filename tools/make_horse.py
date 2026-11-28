@@ -1,4 +1,4 @@
-"""馬のドット絵（64x64・8コマのギャロップ）を作って sprites.js に書き出す。
+"""馬のドット絵（32x32・8コマのギャロップ）を作って sprites.js に書き出す。
 
 使い方:  python tools/make_horse.py            → sprites.js と tools/preview.png を作る
 しくみ:  関節の位置と角度から、4倍の細かさで部品（胴・首・頭・脚・尾・騎手）を塗り、
@@ -10,7 +10,8 @@ import math, json, os
 import numpy as np
 from PIL import Image
 
-N, S = 64, 4          # 仕上がりの大きさ、細かく塗る倍率
+N, S = 32, 8          # 仕上がりの大きさ、細かく塗る倍率（形は64の物差しで決め、32に縮める）
+U = 64 / N
 G = N * S
 FRAMES = 8
 GROUND = 61.0
@@ -24,12 +25,14 @@ def ease(s):
     return 0.5 - 0.5 * math.cos(math.pi * s)
 
 class Canvas:
-    def __init__(self):
-        self.lab = np.zeros((G, G), np.int16)
-        self.shade = np.zeros((G, G), np.float32)
-        ys, xs = np.mgrid[0:G, 0:G]
-        self.X = (xs + 0.5) / S
-        self.Y = (ys + 0.5) / S
+    def __init__(self, n=None, s=None):
+        n, s = n or N, s or S
+        g, u = n * s, 64 / n
+        self.lab = np.zeros((g, g), np.int16)
+        self.shade = np.zeros((g, g), np.float32)
+        ys, xs = np.mgrid[0:g, 0:g]
+        self.X = (xs + 0.5) / s * u
+        self.Y = (ys + 0.5) / s * u
 
     def put(self, mask, label, shade):
         self.lab[mask] = label
@@ -105,13 +108,13 @@ STANCE = 0.27
 
 def hoof_path(t, td, fore, jx):
     s = (t - td) % 1.0
-    reach_f, reach_b = (7.5, 5.5) if fore else (6.0, 7.5)
+    reach_f, reach_b = (10.0, 6.5) if fore else (6.5, 10.0)
     if s < STANCE:  # 地面を後ろへ押す
         k = s / STANCE
         return jx + reach_f - (reach_f + reach_b) * k, GROUND, 0.0
     k = (s - STANCE) / (1 - STANCE)  # 前へ振り戻す
     x = jx - reach_b + (reach_f + reach_b) * ease(k)
-    lift = (9.5 if fore else 7.0) * math.sin(math.pi * k) ** 0.8
+    lift = (10.5 if fore else 7.5) * math.sin(math.pi * k) ** 0.8
     # 前脚は振り出しの途中で大きく折りたたむ
     return x, GROUND - lift, k
 
@@ -119,9 +122,9 @@ def hoof_path(t, td, fore, jx):
 def frame(t):
     c = Canvas()
     # 体の上下（4本とも浮く時に高く、前脚で受け止める時に低い）
-    bob = 1.3 * math.sin(2 * math.pi * (t - 0.62))
+    bob = 2.4 * math.sin(2 * math.pi * (t - 0.62))
     by = 36.0 - bob
-    pitch = 0.05 * math.sin(2 * math.pi * (t - 0.2))  # 前後の傾き
+    pitch = 0.10 * math.sin(2 * math.pi * (t - 0.2))  # 前後の傾き
     def P(x, y):  # 体の基準点を傾ける
         dx, dy = x - 30, y - by
         return 30 + dx * math.cos(pitch) - dy * math.sin(pitch), by + dx * math.sin(pitch) + dy * math.cos(pitch)
@@ -138,9 +141,9 @@ def frame(t):
         kx, ky, ex, ey = ik(jx, jy, hx, hy, l1, l2, bend if fore else -bend)
         up = LEG if near else R['FAR']
         lo = R['PT'] if near else R['FARPT']
-        r_up0, r_up1 = (3.3, 1.9) if fore else (4.2, 1.9)
+        r_up0, r_up1 = (3.6, 2.2) if fore else (4.4, 2.2)
         c.capsule(jx, jy, kx, ky, r_up0, r_up1, up)
-        c.capsule(kx, ky, ex, ey, 1.55, 1.25, lo)
+        c.capsule(kx, ky, ex, ey, 1.9, 1.6, lo)
         # 蹄
         ang = math.atan2(ey - ky, ex - kx)
         c.capsule(ex, ey, ex + 1.6 * math.cos(ang + 0.9), ey + 1.6 * math.sin(ang + 0.9), 1.4, 1.2, R['HOOF'])
@@ -149,7 +152,7 @@ def frame(t):
     leg('LH', False); leg('LF', False)
 
     # 尾（体の動きより少し遅れて揺れる）
-    sw = math.sin(2 * math.pi * (t - 0.85))
+    sw = 1.8 * math.sin(2 * math.pi * (t - 0.85))
     tb = P(12.0, by - 3.0)
     tail = [tb, (tb[0] - 4, tb[1] - 1.5 + sw * 0.8), (tb[0] - 9.5, tb[1] + 1.5 + sw * 1.8),
             (tb[0] - 11.5, tb[1] + 5.5 + sw * 2.2), (tb[0] - 8, tb[1] + 4.5 + sw * 1.4), (tb[0] - 3.5, tb[1] + 4.0 + sw * 0.6), (tb[0] + 0.5, tb[1] + 2.5)]
@@ -162,20 +165,20 @@ def frame(t):
     c.ellipse(*P(41.5, by + 0.8), 6.8, 7.6, R['BASE'], rot=pitch)
 
     # 首（前へ伸ばす）と頭
-    nod = 0.8 * math.sin(2 * math.pi * (t - 0.45))
-    poll = P(51.5, by - 14.0 + nod)
+    nod = 2.2 * math.sin(2 * math.pi * (t - 0.45))
+    poll = P(52.5, by - 13.0 + nod)
     neck = [P(37.0, by - 6.5), P(43.0, by - 11.0), poll, (poll[0] + 2.2, poll[1] + 4.2), P(47.0, by - 2.5), P(45.0, by + 2.5), P(39.0, by + 1.0)]
     c.polygon(neck, R['BASE'], 0.15)
     # 首の上側を明るく（光が当たる）
     ha = 0.78 + 0.04 * nod
     hx, hy = poll[0] + 5.6 * math.cos(ha), poll[1] + 5.6 * math.sin(ha)
-    c.ellipse(hx, hy, 6.8, 2.9, R['BASE'], rot=ha)
+    c.ellipse(hx, hy, 7.2, 3.4, R['BASE'], rot=ha)
     c.ellipse(poll[0] + 1.2, poll[1] + 1.6, 2.7, 2.6, R['BASE'])
     c.ellipse(hx + 4.2 * math.cos(ha), hy + 4.2 * math.sin(ha) + 0.3, 2.3, 2.2, R['SH'], rot=ha, light=False)  # 鼻先
     # 耳（後ろへ伏せる）
     c.polygon([(poll[0] - 0.5, poll[1] - 0.5), (poll[0] - 3.5, poll[1] - 3.2), (poll[0] + 1.2, poll[1] - 1.5)], R['BASE'], -0.5)
     # たてがみ（首の上、走りで後ろへなびく）
-    mw = math.sin(2 * math.pi * (t - 0.7))
+    mw = 2.0 * math.sin(2 * math.pi * (t - 0.7))
     mane = [(poll[0] - 0.5, poll[1] + 0.3), (poll[0] - 2.5, poll[1] - 1.2 + mw * 0.4), P(44.5, by - 13.0 + mw * 0.8), P(40.0, by - 10.0 + mw * 0.9), P(36.5, by - 7.0), P(37.5, by - 6.2), P(43.3, by - 10.6)]
     c.polygon(mane, R['PT'], 0.0)
     # 目
@@ -186,28 +189,39 @@ def frame(t):
     leg('RH', True); leg('RF', True)
 
     # 鞍の下の布（ゼッケン）
-    c.polygon([P(28.0, by - 6.6), P(33.5, by - 7.0), P(34.0, by - 1.8), P(28.5, by - 1.4)], R['CLOTH'], -0.2)
 
     # 騎手（モンキー乗り：腰を浮かせ、上体を馬の首に伏せる）。馬より少し遅れて上下する
-    jb = 0.7 * math.sin(2 * math.pi * (t - 0.75))
+    jb = 1.4 * math.sin(2 * math.pi * (t - 0.75))
     jy0 = by - jb
-    seat = (31.0, jy0 - 11.5)
-    knee = (37.0, jy0 - 9.5)
-    foot = (34.0, jy0 - 6.0)
-    sh_ = (40.5, jy0 - 15.0)
-    head = (44.0, jy0 - 17.0)
-    hand = (46.5, jy0 - 10.5)
-    c.capsule(*knee, *foot, 1.5, 1.4, R['BOOT'])
-    c.capsule(*seat, *knee, 1.9, 1.6, R['PANT'])
-    c.capsule(*seat, *sh_, 3.3, 3.4, R['SILK'])         # 胴（勝負服）
-    c.capsule(sh_[0] - 0.5, sh_[1] + 1.0, *hand, 1.7, 1.4, R['SILK'])  # 腕
-    c.capsule(seat[0] + 1, seat[1] - 2.2, sh_[0], sh_[1] - 1.8, 0.9, 0.9, R['SHI'])  # 背中のつや
-    c.ellipse(*head, 3.2, 3.0, R['CAP'])                # 帽子（枠の色）
-    c.capsule(head[0] + 1.5, head[1] + 0.5, head[0] + 3.3, head[1] + 0.3, 0.8, 0.7, R['CAPSH'])  # つば
+    seat = (28.5, jy0 - 11.5)
+    knee = (34.5, jy0 - 9.5)
+    foot = (31.5, jy0 - 6.0)
+    sh_ = (37.5, jy0 - 15.0)
+    head = (41.0, jy0 - 17.0)
+    hand = (44.0, jy0 - 11.0)
+    c.capsule(*knee, *foot, 2.0, 1.8, R['BOOT'])
+    c.capsule(*seat, *knee, 2.6, 2.3, R['PANT'])
+    c.capsule(*seat, *sh_, 4.0, 4.2, R['SILK'])         # 胴（勝負服）
+    c.capsule(sh_[0] - 0.5, sh_[1] + 1.0, *hand, 2.2, 1.9, R['SILK'])  # 腕
+    c.ellipse(*head, 3.9, 3.6, R['CAP'])                # 帽子（枠の色）
     return c
 
 
-def shrink(c):
+def face():
+    """左の列に出す横顔（16x16）。形は64の物差しで決める"""
+    c = Canvas(16, 16)
+    c.polygon([(-2, 66), (0, 34), (8, 18), (24, 10), (34, 18), (28, 44), (24, 66)], R['BASE'], 0.0)   # 首
+    c.ellipse(38, 34, 19, 10, R['BASE'], rot=0.85)                                                  # 頭
+    c.ellipse(27, 22, 11, 11, R['BASE'])                                                            # ほお
+    c.polygon([(18, 14), (16, 0), (28, 12)], R['BASE'], 0.0)                                        # 耳
+    c.polygon([(-2, 44), (0, 26), (8, 12), (20, 6), (24, 12), (12, 20), (6, 34), (3, 52)], R['PT'], 0.0)  # たてがみ
+    c.ellipse(48, 48, 7, 6.5, R['SH'], rot=0.85, light=False)                                         # 鼻先
+    c.ellipse(30, 23, 3.4, 3.4, R['EYE'], light=False)                                              # 目
+    c.ellipse(51, 46, 2.0, 2.0, R['OUT'], light=False)                                              # 鼻の穴
+    return finish(*shrink(c, 16, 16), N=16)
+
+
+def shrink(c, N=N, S=S):
     lab = c.lab.reshape(N, S, N, S).transpose(0, 2, 1, 3).reshape(N, N, S * S)
     sh = c.shade.reshape(N, S, N, S).transpose(0, 2, 1, 3).reshape(N, N, S * S)
     out = np.zeros((N, N), np.int16)
@@ -216,7 +230,7 @@ def shrink(c):
         for x in range(N):
             v = lab[y, x]
             nz = v[v > 0]
-            if len(nz) < 7:
+            if len(nz) < S * S * 0.4:
                 continue
             vals, cnt = np.unique(nz, return_counts=True)
             k = vals[np.argmax(cnt)]
@@ -225,7 +239,7 @@ def shrink(c):
     return out, shade
 
 
-def finish(lab, shade):
+def finish(lab, shade, N=N):
     o = lab.copy()
     L = lab.tolist()
     body = (lab == R['BASE']) | (lab == R['CLOTH']) | (lab == R['SILK']) | (lab == R['PANT']) | (lab == R['CAP'])
@@ -242,7 +256,7 @@ def finish(lab, shade):
                 while y + dn + 1 < N and L[y + dn + 1][x] in (R['BASE'], LEG):
                     dn += 1
                 t = up / max(1, up + dn)
-                o[y, x] = R['HI'] if (up <= 1 and L[max(0, y - up - 1)][x] == 0) else R['SH'] if (t > 0.68 and dn <= 3) else R['BASE']
+                o[y, x] = R['HI'] if (up <= 1 and L[max(0, y - up - 1)][x] == 0) else R['SH'] if (t > 0.6 and dn <= 1) else R['BASE']
             elif k == LEG:
                 # 脚は右（光の反対）の縁を暗く
                 o[y, x] = R['SH'] if (x + 1 < N and not coatlike[y, x + 1]) else R['BASE']
@@ -299,18 +313,22 @@ PREVIEW_PAL = {0: (0, 0, 0, 0), 1: (40, 24, 20), 2: (196, 120, 72), 3: (150, 79,
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     frames = [finish(*shrink(frame(i / FRAMES))) for i in range(FRAMES)]
-    data = {"size": N, "frames": [rle(f) for f in frames], "roles": R}
+    fc = face()
+    data = {"size": N, "frames": [rle(f) for f in frames], "face": rle(fc), "faceSize": 16, "roles": R}
     js = "/* tools/make_horse.py で作った馬のドット絵（64x64・8コマ）。手で書き換えない */\nconst HORSE_SPRITE=" + json.dumps(data, ensure_ascii=False) + ";\n"
     with open(os.path.join(here, "..", "sprites.js"), "w", encoding="utf-8") as f:
         f.write(js)
     # 確認用の画像（6倍に拡大して横に並べる）
-    sc = 6
+    sc = 12
     img = Image.new("RGBA", (N * FRAMES * sc + (FRAMES - 1) * 8, N * sc), (47, 143, 78, 255))
     for i, f in enumerate(frames):
         im = Image.new("RGBA", (N, N))
         im.putdata([PREVIEW_PAL[int(v)] if v else (0, 0, 0, 0) for v in f.flatten()])
         img.alpha_composite(im.resize((N * sc, N * sc), Image.NEAREST), (i * (N * sc + 8), 0))
+    fi = Image.new("RGBA", (16, 16))
+    fi.putdata([PREVIEW_PAL[int(v)] if v else (0, 0, 0, 0) for v in fc.flatten()])
     img.save(os.path.join(here, "preview.png"))
+    fb = Image.new("RGBA", (16 * sc, 16 * sc), (12, 18, 14, 255)); fb.alpha_composite(fi.resize((16 * sc, 16 * sc), Image.NEAREST)); fb.save(os.path.join(here, "preview_face.png"))
     print("ok", len(js), "bytes")
 
 
