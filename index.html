@@ -155,7 +155,7 @@ const Host={
   let tick=0,order=[],straight=false,after=-1;
   const early={"逃げ":1.08,"先行":1.03,"差し":.98,"追込":.94},late={"逃げ":.92,"先行":.99,"差し":1.05,"追込":1.11};
   /* 次のコマまでの時間を変えて演出する（全員のスマホも同じ速さで進む）
-     ・先頭が残り400mに入ったら、0.5秒止める（iPadは真っ黒に「最後の直線！」）
+     ・先頭が残り400mに入ったら、0.8秒止める（iPadは真っ黒に「最後の直線！」）
      ・先頭がゴールの手前30mから、1着が入って2コマ後までは1コマ0.5秒（約3秒のスローモーション） */
   const step=()=>{
    tick++;
@@ -171,7 +171,7 @@ const Host={
    const rank=[...st].sort((a,b)=>(a.fin||99)-(b.fin||99)||b.p-a.p);
    const lead=Math.max(...st.map(s=>s.p));
    let dt=70,flag=false;
-   if(!straight&&L-lead<=400){straight=flag=true;dt=570}
+   if(!straight&&L-lead<=400){straight=flag=true;dt=870}
    if(!order.length&&lead>=L-30)dt=500;
    if(order.length&&after<0)after=2;
    if(after>0){dt=500;after--}
@@ -197,12 +197,14 @@ const IPad={
  on(m){
   const now=performance.now();
   if(m.t==="frame")this.tick++;
-  if(m.t==="card"){Host.horses.forEach(h=>this.horseFrames(h));Object.assign(this,{black:null,finAt:{},cur:null,prev:null,climax:false,cam:null,banner:null,photo:null,goalDone:false,holdUntil:0,dust:[]})}
+  if(m.t==="card"){Host.horses.forEach(h=>this.horseFrames(h));Object.assign(this,{startFlash:null,black:null,finAt:{},cur:null,prev:null,climax:false,cam:null,banner:null,photo:null,goalDone:false,holdUntil:0,dust:[]})}
   this.last=m;
   // ゴールの演出（写真判定など）の間は、結果の画面を待たせる
   if(m.t==="result"&&now<this.holdUntil){setTimeout(()=>{if(this.last===m&&ipadOn)this.draw(m)},this.holdUntil-now);return}
   if(ipadOn)this.draw(m)},
  draw(m){
+  // レース中は位置を覚えるだけ（画面は raceLoop が描く。ここで消すと一瞬暗くなる）
+  if(m&&m.t==="frame"){this.prev=this.cur||m;this.cur=m;this.curAt=performance.now();if(!this.loop)this.startLoop();return}
   const c=$("#ipadCanvas"),g=c.getContext("2d"),W=c.width,H=c.height,F='"DotGothic16",monospace';
   const hs=Host.horses,txt=(t,x,y,sz,col="#fff",al="left")=>{g.font=`${sz}px ${F}`;g.fillStyle=col;g.textAlign=al;g.fillText(t,x,y)};
   g.fillStyle="#0c120e";g.fillRect(0,0,W,H);
@@ -261,10 +263,10 @@ const IPad={
   // ゴールした馬は止めずに、そのまま走り抜けさせる（見た目だけ）
   const fa=this.finAt||(this.finAt={});m.rank.forEach(r=>{if(r.fin){fa[r.no]??=simNow;const t=(simNow-fa[r.no])/1000;pos[r.no]=L+25*t+58*(1-Math.exp(-t/.9))}});  // 秒速90mから25mへ、だんだん速度を落とす（スロー中は遅く）
   const lead=Math.max(...Object.values(pos));
-  if(m.straight&&!this.black){this.black={until:now+500}}
+  if(m.straight&&!this.black){this.black={start:now,until:now+800}}
   if(!this.climax&&(m.straight||L-lead<=400))this.climax=true;
-  // 最後の直線：画面を真っ黒にして文字だけ出し、0.5秒置く
-  if(this.black&&now<this.black.until){g.fillStyle="#000";g.fillRect(0,0,W,H);txt("最後の直線！",W/2,H/2+20,64,"#ffd84a","center");return}
+  // 最後の直線：画面を真っ黒にし、文字が右から入って止まり左へ抜ける（0.8秒）
+  if(this.black&&now<this.black.until){g.fillStyle="#000";g.fillRect(0,0,W,H);this.slide(g,"最後の直線！",this.black.start,this.black.until,H/2+20,64,"#ffd84a");return}
   g.imageSmoothingEnabled=false;
   g.fillStyle="#0c120e";g.fillRect(0,0,W,64);txt(`第${Host.race}レース`,24,44,32,"#ffd84a");
   txt(m.left?`残り ${m.left}m`:"ゴール！",W-24,44,26,"#fff","right");
@@ -322,50 +324,69 @@ const IPad={
    if(mg<3){const snap=document.createElement("canvas");snap.width=W;snap.height=H;snap.getContext("2d").drawImage(c,0,0);
     this.photo={snap,line:Math.round(X(L)),until:now+2000};this.banner={t:`1着 ${w}番　${label}差`,until:now+2000+2000};this.holdUntil=now+2000+2000}
    else{this.banner={t:`1着 ${w}番　${label}`,until:now+1000+2000,from:now+1000};this.holdUntil=now+1000+2000}}
+  // スタート！（右から入って止まり、左へ抜ける）
+  if(!this.startFlash)this.startFlash={start:now,until:now+1000};
+  if(now<this.startFlash.until){g.fillStyle="#000b";g.fillRect(0,H/2-50,W,90);this.slide(g,"スタート！",this.startFlash.start,this.startFlash.until,H/2+20,56,"#ffd84a")}
   // 大きな文字の帯
   if(this.banner&&now<this.banner.until&&now>=(this.banner.from||0)&&!(this.photo&&now<this.photo.until)){g.fillStyle="#000b";g.fillRect(0,H/2-46,W,84);txt(this.banner.t,W/2,H/2+14,48,"#ffd84a","center")}
  },
- /* 表彰台に立つ騎手（12x20・正面）。0=手を下ろす 1=手を上げて振る。C帽子 c帽子の影 S肌 J勝負服 j勝負服の影 P白いズボン B長靴 k輪郭 */
+ /* 表彰台に立つ騎手（11x15・正面）。背の高さを馬の背と同じくらいにしてある。0=手を下ろす 1=手を上げて振る
+    C帽子 c帽子の影 S肌 J勝負服 j勝負服の影 P白いズボン B長靴 k輪郭 */
  JOCKEY:[[
-  "....kkkk....","...kCCCCk...","..kCCCCCCk..","..kCCCCCCk..","..kcccccck..","..kSSSSSSk..","..kSkSSkSk..","..kSSSSSSk..","...kSSSSk...","..kJJJJJJk..",
-  ".kJJJJJJJJk.","kJkJJJJJJkJk","kJkJJJJJJkJk","kSkjjjjjjkSk",".k.kPPPPk.k.","...kPPPPk...","...kPkkPk...","...kBkkBk...","...kBkkBk...","..kBBk.kBBk."],[
-  "....kkkk....","...kCCCCk.k.","..kCCCCCCkSk","..kCCCCCCkSk","..kcccccckJk","..kSSSSSSkJk","..kSkSSkSkJk","..kSSSSSSkJk","...kSSSSkkJk","..kJJJJJJJJk",
-  ".kJJJJJJJJk.","kJkJJJJJJk..","kJkJJJJJJk..","kSkjjjjjjk..",".k.kPPPPk...","...kPPPPk...","...kPkkPk...","...kBkkBk...","...kBkkBk...","..kBBk.kBBk."]],
+  "...kkkk....","..kCCCCk...",".kCCCCCCk..",".kcccccck..",".kSSSSSSk..",".kSkSSkSk..","..kSSSSk...",".kJJJJJJk..",
+  "kJkJJJJkJk.","kJkJJJJkJk.","kSkjjjjkSk.",".kkPPPPkk..","..kPkkPk...","..kBkkBk...",".kBBkkBBk.."],[
+  "...kkkk....","..kCCCCk.k.",".kCCCCCCkSk",".kcccccckSk",".kSSSSSSkJk",".kSkSSkSkJk","..kSSSSkkJk",".kJJJJJJJJk",
+  "kJkJJJJk...","kJkJJJJk...","kSkjjjjk...",".kkPPPPkk..","..kPkkPk...","..kBkkBk...",".kBBkkBBk.."]],
  jockeyFrames(h){
   const key="j"+h.no+h.silk;if(this.sprites[key])return this.sprites[key];
   const cap=GATE[h.no-1][0],dk=(hex,f)=>{const x=document.createElement("canvas").getContext("2d");x.fillStyle=hex;x.fillRect(0,0,1,1);const d=x.getImageData(0,0,1,1).data;return `rgb(${d[0]*f|0},${d[1]*f|0},${d[2]*f|0})`};
   const pal={C:cap,c:dk(cap,.7),S:"#f2c9a0",J:h.silk,j:dk(h.silk,.62),P:"#ececec",B:"#1e1e22",k:"#1a1410"};
-  return this.sprites[key]=this.JOCKEY.map(rows=>{const cv=document.createElement("canvas");cv.width=12;cv.height=20;const g=cv.getContext("2d");
+  return this.sprites[key]=this.JOCKEY.map(rows=>{const cv=document.createElement("canvas");cv.width=11;cv.height=15;const g=cv.getContext("2d");
    rows.forEach((r,y)=>[...r].forEach((ch,x)=>{if(pal[ch]){g.fillStyle=pal[ch];g.fillRect(x,y,1,1)}}));return cv});
  },
- /* 結果：1〜3着の表彰台。馬が横向きに立ち、その前に騎手が立つ。1着の騎手は手を振り、紙吹雪が降る */
+ /* 大きな文字：右からギュンと入り、真ん中で止まり、左へシュンと抜ける（入り0.15秒・抜け0.15秒） */
+ slide(g,text,start,until,y,size,col){
+  const now=performance.now(),W=g.canvas.width,e=now-start,rest=until-now,io=150;
+  const ease=k=>1-(1-k)**3,tw=size*text.length;let x=W/2,v=0;
+  if(e<io){const k=ease(e/io);x=W+tw/2+(W/2-W-tw/2)*k;v=1-e/io}
+  else if(rest<io){const k=1-rest/io;x=W/2-(W/2+tw/2)*k*k*k;v=k}
+  g.font=`${size}px "DotGothic16",monospace`;g.textAlign="center";
+  if(v>.05){g.fillStyle=col+"55";for(let i=1;i<=3;i++)g.fillRect(x+tw/2*(e<io?1:-1)*.2*i,y-size*.35*i/2,tw*.25*v,4)}  // 流れる線
+  g.fillStyle=col;g.fillText(text,Math.round(x),y)},
+ /* 結果：左に表彰台、右に全頭の順位表（着順・番号・顔・馬名・倍率） */
  drawPodium(m){
   const c=$("#ipadCanvas"),g=c.getContext("2d"),W=c.width,H=c.height,F='"DotGothic16",monospace',hs=Host.horses,now=performance.now(),t=now-(this.podiumAt||now);
   const txt=(s,x,y,sz,col="#fff",al="left")=>{g.font=`${sz}px ${F}`;g.fillStyle=col;g.textAlign=al;g.fillText(s,x,y)};
   g.imageSmoothingEnabled=false;
   g.fillStyle="#0c120e";g.fillRect(0,0,W,H);
-  // 奥の明かり（3本の光の帯）
-  g.fillStyle="#16241a";[[W/2-300,170],[W/2-110,220],[W/2+170,170]].forEach(([x,w])=>g.fillRect(x,64,w,520));
-  txt(`第${Host.race}レース　結果`,24,44,32,"#ffd84a");txt(`単勝 ${m.odds?m.odds.toFixed(1)+"倍":"的中なし"}`,W-24,44,26,"#fff","right");
-  // 紙吹雪（1着をたたえる）
-  const conf=this.confetti||(this.confetti=Array.from({length:70},(_,i)=>({x:Math.random()*W,v:.05+Math.random()*.08,o:Math.random()*H,c:["#ffd84a","#ff5a5f","#5ab0ff","#7ee08a","#ffffff","#f29ac0"][i%6],w:Math.random()*6})));
+  const LW=560;  // 左（表彰台）の幅
+  g.fillStyle="#16241a";[[30,160],[200,170],[380,160]].forEach(([x,w])=>g.fillRect(x,64,w,540));
+  txt(`第${Host.race}レース　結果`,24,44,32,"#ffd84a");
+  // 紙吹雪（左の表彰台の上だけ）
+  const conf=this.confetti||(this.confetti=Array.from({length:50},(_,i)=>({x:Math.random()*LW,v:.05+Math.random()*.08,o:Math.random()*H,c:["#ffd84a","#ff5a5f","#5ab0ff","#7ee08a","#ffffff","#f29ac0"][i%6],w:Math.random()*6})));
   conf.forEach(p=>{const y=(p.o+t*p.v)%(H-64)+64,x=p.x+Math.sin(t/300+p.w)*10;g.fillStyle=p.c;g.fillRect(Math.round(x/4)*4,Math.round(y/4)*4,4,(Math.floor(t/150+p.w)%2)?4:8)});
-  const floor=588,sc=5,places=[{i:1,cx:W/2-270,h:104,col:"#c0c6cc",dk:"#8a9299"},{i:0,cx:W/2,h:150,col:"#e8b923",dk:"#a8800f"},{i:2,cx:W/2+270,h:74,col:"#c98a4b",dk:"#8e5a28"}];
+  const floor=600,sc=4,places=[{i:1,cx:115,h:104,col:"#c0c6cc",dk:"#8a9299"},{i:0,cx:285,h:150,col:"#e8b923",dk:"#a8800f"},{i:2,cx:455,h:74,col:"#c98a4b",dk:"#8e5a28"}];
   places.forEach(pl=>{const no=m.order[pl.i];if(!no)return;const h=hs[no-1],top=floor-pl.h,fr=this.horseFrames(h),jk=this.jockeyFrames(h);
-   // 台
-   g.fillStyle=pl.dk;g.fillRect(pl.cx-122,top,244,pl.h);g.fillStyle=pl.col;g.fillRect(pl.cx-118,top,236,pl.h-4);g.fillStyle="#fff6";g.fillRect(pl.cx-118,top,236,6);
-   txt(String(pl.i+1),pl.cx,top+Math.min(64,pl.h-14),pl.i?48:64,"#1a1410","center");
-   // 馬（横向きに立つ）と、その前に立つ騎手
-   g.fillStyle="#0004";g.fillRect(pl.cx-112,top-6,206,6);
-   g.drawImage(fr.stand,pl.cx-68,top-31*sc,32*sc,32*sc);
-   const wave=pl.i===0?Math.floor(t/350)%2:0;
-   g.drawImage(jk[wave],pl.cx-116,top-20*sc,12*sc,20*sc);
-   // 名前と番号（台の下）
-   this.chip(g,no,pl.cx-118,floor+10,F);txt(h.name,pl.cx-78,floor+36,22,"#fff")});
-  // 4着から下：番号・横顔・名前
-  const rest=m.order.slice(3);
-  rest.forEach((no,k)=>{const h=hs[no-1],x=W/2-rest.length*80+k*160,y=floor+52;
-   txt(`${k+4}着`,x,y+24,20,"#ffd84a");this.chip(g,no,x+46,y,F);g.save();g.translate(x+86,y-4);g.scale(.72,.72);this.faceTile(g,h,0,0);g.restore()});
+   g.fillStyle=pl.dk;g.fillRect(pl.cx-84,top,168,pl.h);g.fillStyle=pl.col;g.fillRect(pl.cx-81,top,162,pl.h-4);g.fillStyle="#fff6";g.fillRect(pl.cx-81,top,162,5);
+   txt(String(pl.i+1),pl.cx,top+Math.min(64,pl.h-12),pl.i?44:60,"#1a1410","center");
+   // 馬が横向きに立ち、騎手はその手前（馬に重なってよい）
+   g.fillStyle="#0004";g.fillRect(pl.cx-56,top-5,112,5);
+   g.drawImage(fr.stand,pl.cx-64,top-31*sc,32*sc,32*sc);
+   g.drawImage(jk[pl.i===0?Math.floor(t/350)%2:0],pl.cx-34,top-15*sc,11*sc,15*sc);
+   // 番号と名前は台の幅に収まるように（長い名前は文字を小さく）
+   let fs=20;g.font=`${fs}px ${F}`;while(fs>12&&g.measureText(h.name).width>160-40){fs--;g.font=`${fs}px ${F}`}
+   const nw=g.measureText(h.name).width,x0=Math.round(pl.cx-(38+nw)/2);this.chip(g,no,x0,floor+10,F);txt(h.name,x0+40,floor+34,fs,"#fff")});
+  // 右：順位表
+  const X0=LW+16,RW=W-X0-16,n=m.order.length,rh=Math.min(64,(H-112)/n);
+  g.fillStyle="#141d17";g.fillRect(X0,64,RW,H-76);
+  txt("着",X0+14,92,18,"#9aa89d");txt("馬",X0+120,92,18,"#9aa89d");txt("倍率",X0+RW-14,92,18,"#9aa89d","right");
+  m.order.forEach((no,i)=>{const h=hs[no-1],y=104+i*rh,o=(Host.odds||{})[no];
+   if(i<3){g.fillStyle=["#e8b92333","#c0c6cc26","#c98a4b2e"][i];g.fillRect(X0+4,y,RW-8,rh-4)}
+   txt(String(i+1),X0+26,y+rh/2+10,26,i<3?["#e8b923","#d7dde2","#d9995a"][i]:"#fff","center");
+   this.chip(g,no,X0+50,Math.round(y+rh/2-19),F);
+   g.save();g.translate(X0+92,Math.round(y+rh/2-22));g.scale(.8,.8);this.faceTile(g,h,0,0);g.restore();
+   txt(h.name,X0+142,y+rh/2+8,20,"#fff");
+   txt(o?o.toFixed(1)+"倍":"—",X0+RW-14,y+rh/2+9,22,i===0?"#ffd84a":"#cfd8d0","right")});
  },
  podiumLoop(m){
   this.podiumAt=performance.now();this.confetti=null;
