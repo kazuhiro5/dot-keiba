@@ -119,12 +119,13 @@ def hoof_path(t, td, fore, jx):
     return x, GROUND - lift, k
 
 
-def frame(t):
+def frame(t, stand=False):
+    """stand=True は表彰台に立つ姿（脚をそろえ、頭を上げ、騎手は降りて鞍だけ）"""
     c = Canvas()
     # 体の上下（4本とも浮く時に高く、前脚で受け止める時に低い）
-    bob = 2.4 * math.sin(2 * math.pi * (t - 0.62))
+    bob = 0 if stand else 2.4 * math.sin(2 * math.pi * (t - 0.62))
     by = 36.0 - bob
-    pitch = 0.10 * math.sin(2 * math.pi * (t - 0.2))  # 前後の傾き
+    pitch = 0 if stand else 0.10 * math.sin(2 * math.pi * (t - 0.2))  # 前後の傾き
     def P(x, y):  # 体の基準点を傾ける
         dx, dy = x - 30, y - by
         return 30 + dx * math.cos(pitch) - dy * math.sin(pitch), by + dx * math.sin(pitch) + dy * math.cos(pitch)
@@ -136,6 +137,8 @@ def frame(t):
         td, fore, _ = LEGS[name]
         jx, jy = sho if fore else hip
         hx, hy, k = hoof_path(t, td, fore, jx)
+        if stand:  # 4本とも地面に。奥の脚を少しずらして4本見せる
+            hx, hy = jx + ((4.0 if fore else 3.0) if not near else (-1.5 if fore else -2.5)), GROUND
         l1, l2 = (9.0, 12.8) if fore else (10.0, 12.0)
         bend = -1 if fore else 1  # 前脚の膝は後ろへ曲がる（蹄が後ろ）、後脚の飛節は後ろへ出る
         kx, ky, ex, ey = ik(jx, jy, hx, hy, l1, l2, bend if fore else -bend)
@@ -152,12 +155,15 @@ def frame(t):
     leg('LH', False); leg('LF', False)
 
     # 尾（体の動きより少し遅れて揺れる）
-    sw = 1.8 * math.sin(2 * math.pi * (t - 0.85))
+    sw = 0 if stand else 1.8 * math.sin(2 * math.pi * (t - 0.85))
     tb = P(12.0, by - 3.0)
-    tail = [tb, (tb[0] - 4, tb[1] - 1.5 + sw * 0.8), (tb[0] - 9.5, tb[1] + 1.5 + sw * 1.8),
+    if stand:  # 垂れた尾
+        c.polygon([tb, (tb[0] - 3, tb[1] + 1), (tb[0] - 5, tb[1] + 9), (tb[0] - 4, tb[1] + 17), (tb[0] - 0.5, tb[1] + 16), (tb[0] - 1, tb[1] + 8), (tb[0] + 1, tb[1] + 2)], R['PT'], 0.0)
+    else:
+      tail = [tb, (tb[0] - 4, tb[1] - 1.5 + sw * 0.8), (tb[0] - 9.5, tb[1] + 1.5 + sw * 1.8),
             (tb[0] - 11.5, tb[1] + 5.5 + sw * 2.2), (tb[0] - 8, tb[1] + 4.5 + sw * 1.4), (tb[0] - 3.5, tb[1] + 4.0 + sw * 0.6), (tb[0] + 0.5, tb[1] + 2.5)]
-    c.polygon(tail, R['PT'], 0.0)
-    c.polygon([(tb[0] - 4, tb[1] - 0.6 + sw * 0.8), (tb[0] - 9, tb[1] + 1.8 + sw * 1.8), (tb[0] - 6, tb[1] + 2.0 + sw * 1.2)], R['PTHI'], 0.0)
+      c.polygon(tail, R['PT'], 0.0)
+      c.polygon([(tb[0] - 4, tb[1] - 0.6 + sw * 0.8), (tb[0] - 9, tb[1] + 1.8 + sw * 1.8), (tb[0] - 6, tb[1] + 2.0 + sw * 1.2)], R['PTHI'], 0.0)
 
     # 胴・尻・胸
     c.ellipse(*P(19.0, by - 0.2), 9.0, 8.6, R['BASE'], rot=pitch)
@@ -165,12 +171,12 @@ def frame(t):
     c.ellipse(*P(41.5, by + 0.8), 6.8, 7.6, R['BASE'], rot=pitch)
 
     # 首（前へ伸ばす）と頭
-    nod = 2.2 * math.sin(2 * math.pi * (t - 0.45))
-    poll = P(52.5, by - 13.0 + nod)
+    nod = 0 if stand else 2.2 * math.sin(2 * math.pi * (t - 0.45))
+    poll = P(50.5, by - 17.0) if stand else P(52.5, by - 13.0 + nod)
     neck = [P(37.0, by - 6.5), P(43.0, by - 11.0), poll, (poll[0] + 2.2, poll[1] + 4.2), P(47.0, by - 2.5), P(45.0, by + 2.5), P(39.0, by + 1.0)]
     c.polygon(neck, R['BASE'], 0.15)
     # 首の上側を明るく（光が当たる）
-    ha = 0.78 + 0.04 * nod
+    ha = 1.05 if stand else 0.78 + 0.04 * nod
     hx, hy = poll[0] + 5.6 * math.cos(ha), poll[1] + 5.6 * math.sin(ha)
     c.ellipse(hx, hy, 7.2, 3.4, R['BASE'], rot=ha)
     c.ellipse(poll[0] + 1.2, poll[1] + 1.6, 2.7, 2.6, R['BASE'])
@@ -178,7 +184,7 @@ def frame(t):
     # 耳（後ろへ伏せる）
     c.polygon([(poll[0] - 0.5, poll[1] - 0.5), (poll[0] - 3.5, poll[1] - 3.2), (poll[0] + 1.2, poll[1] - 1.5)], R['BASE'], -0.5)
     # たてがみ（首の上、走りで後ろへなびく）
-    mw = 2.0 * math.sin(2 * math.pi * (t - 0.7))
+    mw = 0 if stand else 2.0 * math.sin(2 * math.pi * (t - 0.7))
     mane = [(poll[0] - 0.5, poll[1] + 0.3), (poll[0] - 2.5, poll[1] - 1.2 + mw * 0.4), P(44.5, by - 13.0 + mw * 0.8), P(40.0, by - 10.0 + mw * 0.9), P(36.5, by - 7.0), P(37.5, by - 6.2), P(43.3, by - 10.6)]
     c.polygon(mane, R['PT'], 0.0)
     # 目
@@ -188,7 +194,9 @@ def frame(t):
     # 手前の脚
     leg('RH', True); leg('RF', True)
 
-    # 鞍の下の布（ゼッケン）
+    if stand:  # 騎手は降りているので、鞍の布（勝負服の色）だけ
+        c.polygon([P(25.0, by - 8.0), P(35.0, by - 8.4), P(35.5, by - 1.0), P(25.5, by - 0.5)], R['SILK'], 0.0)
+        return c
 
     # 騎手（モンキー乗り：腰を浮かせ、上体を馬の首に伏せる）。馬より少し遅れて上下する
     jb = 1.4 * math.sin(2 * math.pi * (t - 0.75))
@@ -313,8 +321,9 @@ PREVIEW_PAL = {0: (0, 0, 0, 0), 1: (40, 24, 20), 2: (196, 120, 72), 3: (150, 79,
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     frames = [finish(*shrink(frame(i / FRAMES))) for i in range(FRAMES)]
+    standing = finish(*shrink(frame(0, stand=True)))
     fc = face()
-    data = {"size": N, "frames": [rle(f) for f in frames], "face": rle(fc), "faceSize": 16, "roles": R}
+    data = {"size": N, "frames": [rle(f) for f in frames], "face": rle(fc), "faceSize": 16, "stand": rle(standing), "roles": R}
     js = "/* tools/make_horse.py で作った馬のドット絵（64x64・8コマ）。手で書き換えない */\nconst HORSE_SPRITE=" + json.dumps(data, ensure_ascii=False) + ";\n"
     with open(os.path.join(here, "..", "sprites.js"), "w", encoding="utf-8") as f:
         f.write(js)
@@ -328,6 +337,8 @@ def main():
     fi = Image.new("RGBA", (16, 16))
     fi.putdata([PREVIEW_PAL[int(v)] if v else (0, 0, 0, 0) for v in fc.flatten()])
     img.save(os.path.join(here, "preview.png"))
+    si = Image.new("RGBA", (N, N)); si.putdata([PREVIEW_PAL[int(v)] if v else (0, 0, 0, 0) for v in standing.flatten()])
+    sb = Image.new("RGBA", (N * sc, N * sc), (47, 143, 78, 255)); sb.alpha_composite(si.resize((N * sc, N * sc), Image.NEAREST)); sb.save(os.path.join(here, "preview_stand.png"))
     fb = Image.new("RGBA", (16 * sc, 16 * sc), (12, 18, 14, 255)); fb.alpha_composite(fi.resize((16 * sc, 16 * sc), Image.NEAREST)); fb.save(os.path.join(here, "preview_face.png"))
     print("ok", len(js), "bytes")
 
