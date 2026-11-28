@@ -67,20 +67,27 @@ tr.mine td{background:var(--hi);color:var(--hiInk)}
 .big{font:400 clamp(40px,13vw,56px)/1 "DotGothic16";text-align:center}
 .pos{color:var(--red)}.neg{color:#2a6bd1}
 .note{font-size:13px;color:var(--sub);border-left:3px solid var(--line);padding-left:10px}
+header{align-items:center}button.tog{background:transparent;color:#fff;border:2px solid #ffffffaa;font-size:13px;min-height:36px;padding:0 10px;border-radius:8px}button.tog[aria-pressed=true]{background:#ffd84a;color:#151a16;border-color:#ffd84a}
+.stage{display:flex;flex-direction:column;align-items:center}
+#ipad{width:100%;padding:12px}.ipadLbl{font-size:13px;color:var(--sub);text-align:center;margin-bottom:6px}
+.ipadFrame{background:#1b1f1c;border-radius:22px;padding:14px;max-width:1040px;margin:0 auto}
+#ipadCanvas{display:block;width:100%;height:auto;border-radius:8px;image-rendering:pixelated}
+body.both .stage{flex-direction:column-reverse}
+@media(min-width:1100px){body.both .stage{flex-direction:row;align-items:flex-start;justify-content:center;gap:24px;padding:0 16px}body.both #phone{flex:none;width:400px;margin:24px 0}body.both #ipad{flex:1;max-width:1000px;padding:24px 0}}
 @media(prefers-reduced-motion:reduce){.lane{transition:none}}
 </style>
 </head>
 <body>
+<div class="stage">
 <div id="phone">
- <header><h1 class="dot">ドット競馬</h1><span class="money" id="hdrMoney"></span></header>
+ <header><h1 class="dot">ドット競馬</h1><button id="ipadBtn" class="tog" aria-pressed="false">iPad表示</button><span class="money" id="hdrMoney"></span></header>
  <main id="app"></main>
  <div id="barSlot"></div>
 </div>
-<!-- iPad（親端末）用のレース画面。作ってあるが、このプレビューでは表示しない -->
-<div id="ipad" hidden><canvas id="ipadCanvas" width="1024" height="560"></canvas></div>
+<div id="ipad" hidden><p class="ipadLbl">親端末（iPad）の画面 — デモ表示</p><div class="ipadFrame"><canvas id="ipadCanvas" width="1024" height="680"></canvas></div></div>
+</div>
 <script>
 {
-const SHOW_IPAD=false;
 const GATE=[["#fff","#111"],["#111","#fff"],["#d7262e","#fff"],["#1f5fd1","#fff"],["#f3d22c","#111"],["#1f8a3c","#fff"],["#f08a1c","#111"],["#f29ac0","#111"]];
 const STYLES=["逃げ","先行","差し","追込"];
 const MARKS=["◎","○","▲","△"];
@@ -94,7 +101,7 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()
 /* ===== 親端末（iPad）側のエンジン：馬の生成・オッズ・レース計算・配信 ===== */
 const Host={
  cfg:{horses:6,races:5},race:0,horses:[],players:[],bets:{},listeners:[],
- send(msg){this.listeners.forEach(f=>f(msg));if(SHOW_IPAD)IPad.on(msg)},
+ send(msg){this.listeners.forEach(f=>f(msg));IPad.on(msg)},
  makeHorses(n){
   const pre=shuffle(["ハヤ","ツキノ","ソラ","ホシノ","カゼノ","ヒカリ","アカツキ","ミナモ","ユキノ","コハク"]);
   const suf=shuffle(["ドット","ピクセル","ハヤテ","ツバサ","ミライ","ボルト","ルミナ","ステラ","ノヴァ","マカロン"]);
@@ -166,15 +173,37 @@ const Host={
 
 /* ===== iPad描画（ドット絵の馬が走る）— 親端末用 ===== */
 const IPad={
- on(m){if(m.t!=="frame")return;const c=$("#ipadCanvas"),g=c.getContext("2d");g.fillStyle="#2f8f4e";g.fillRect(0,0,c.width,c.height);
-  const n=m.rank.length,lh=(c.height-40)/n;
-  m.rank.forEach(r=>{const y=20+(r.no-1)*lh,x=30+r.p/L*(c.width-120),[bg]=GATE[r.no-1];
-   g.fillStyle="#ffffff22";g.fillRect(0,y+lh-2,c.width,2);
-   const px=[[2,0,6,1],[0,1,8,2],[1,3,1,2],[6,3,1,2],[7,0,2,1]];g.fillStyle="#5a3a1e";px.forEach(([a,b,w,h])=>g.fillRect(x+a*8,y+b*8+6,w*8,h*8));
-   g.fillStyle=bg;g.fillRect(x+24,y,20,14)});
-  g.fillStyle="#fff";g.fillRect(c.width-80,0,4,c.height)}
+ last:null,tick:0,
+ on(m){if(m.t==="frame")this.tick++;this.last=m;if(ipadOn)this.draw(m)},
+ draw(m){
+  const c=$("#ipadCanvas"),g=c.getContext("2d"),W=c.width,H=c.height,F='"DotGothic16",monospace';
+  const hs=Host.horses,txt=(t,x,y,sz,col="#fff",al="left")=>{g.font=`${sz}px ${F}`;g.fillStyle=col;g.textAlign=al;g.fillText(t,x,y)};
+  g.fillStyle="#0c120e";g.fillRect(0,0,W,H);
+  if(!m||!hs.length){txt("ドット競馬",W/2,H/2-20,56,"#ffd84a","center");txt(`部屋番号 ${S.room||"----"}`,W/2,H/2+40,32,"#fff","center");return}
+  txt(`第${Host.race}レース`,24,44,32,"#ffd84a");
+  if(m.t==="card"){txt("出馬表",W-24,44,26,"#fff","right");txt("みんな賭けてね！ 締切を待っています…",W/2,H-24,22,"#9fd0aa","center");
+   hs.forEach((h,i)=>{const y=80+i*((H-130)/hs.length);this.chip(g,h.no,30,y,F);txt(h.mark||"",90,y+26,26,"#ff5a5f");txt(h.name,125,y+26,26);txt(`${h.style}　調子 ${COND[h.cond][0]}`,W-30,y+26,20,"#bcd","right")});return}
+  if(m.t==="odds"){txt(`オッズ確定　賭け金合計 ${yen(m.total)}`,W-24,44,22,"#fff","right");
+   hs.forEach((h,i)=>{const y=80+i*((H-130)/hs.length),o=m.odds[h.no];this.chip(g,h.no,30,y,F);txt(h.name,90,y+26,26);txt(o?o.toFixed(1)+"倍":"—",W-30,y+26,30,"#ffd84a","right")});txt("まもなく発走",W/2,H-24,24,"#9fd0aa","center");return}
+  if(m.t==="result"){txt("結果",W-24,44,26,"#fff","right");m.order.forEach((no,i)=>{const y=80+i*((H-130)/m.order.length);txt(i+1+"着",30,y+26,28,"#ffd84a");this.chip(g,no,110,y,F);txt(hs[no-1].name,170,y+26,26)});
+   txt(`単勝 ${m.odds?m.odds.toFixed(1)+"倍":"的中なし"}`,W/2,H-24,24,"#9fd0aa","center");return}
+  // frame: レース
+  txt(m.left?`残り ${m.left}m`:"ゴール！",W-24,44,26,"#fff","right");
+  const top=64,lh=(H-top-10)/hs.length,x0=70,x1=W-60;
+  g.fillStyle="#2f8f4e";g.fillRect(0,top,W,H-top);
+  for(let i=0;i<hs.length;i++){g.fillStyle=i%2?"#2a8447":"#33955a";g.fillRect(0,top+i*lh,W,lh)}
+  g.fillStyle="#fff";g.fillRect(x1+30,top,6,H-top);
+  m.rank.forEach(r=>{const y=top+(r.no-1)*lh,x=x0+r.p/L*(x1-x0)-60,sz=Math.min(8,lh/7),leg=(this.tick+r.no)%2;
+   this.chip(g,r.no,8,y+lh/2-15,F);
+   const body=[[1,1,7,3],[7,0,2,2],[8,0,1,1],[0,1,1,2]],legs=leg?[[1,4,1,2],[6,4,1,2]]:[[2,4,1,2],[5,4,1,2]];
+   g.fillStyle="#6b4423";[...body,...legs].forEach(([a,b,w,h])=>g.fillRect(x+a*sz,y+lh/2-3*sz+b*sz,w*sz,h*sz));
+   g.fillStyle=GATE[r.no-1][0];g.fillRect(x+3*sz,y+lh/2-5*sz,3*sz,2*sz);
+   if(r.fin)txt(r.fin+"着",x+10*sz,y+lh/2+8,20,"#ffd84a")});
+ },
+ chip(g,no,x,y,F){const[bg,fg]=GATE[no-1];g.fillStyle=bg;g.fillRect(x,y,34,34);g.strokeStyle="#0005";g.lineWidth=2;g.strokeRect(x,y,34,34);g.fillStyle=fg;g.font=`22px ${F}`;g.textAlign="center";g.fillText(no,x+17,y+26)}
 };
-if(SHOW_IPAD)$("#ipad").hidden=false;
+let ipadOn=false;
+$("#ipadBtn").onclick=()=>{ipadOn=!ipadOn;$("#ipad").hidden=!ipadOn;document.body.classList.toggle("both",ipadOn);$("#ipadBtn").textContent=ipadOn?"iPad隠す":"iPad表示";$("#ipadBtn").setAttribute("aria-pressed",ipadOn);if(ipadOn)IPad.draw(IPad.last)};
 
 /* ===== スマホ側 ===== */
 const S={me:"",room:"",step:100,bet:{},card:null,money:10000};
