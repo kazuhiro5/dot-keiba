@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ドット競馬 スマホ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 友達同士で盛り上がる、競馬新聞を手に持ったようなパーティーゲーム
+   IDEA: 競馬新聞の出馬表＋場内の電光掲示板
+   PICTURE: 枠色チップ付きの出馬表と、リアルタイムで入れ替わる順位ボード
+   COLOUR and TYPE: 芝の緑の帯／白い紙面／印の赤／自分の馬は蛍光イエロー。数字と見出しは DotGothic16
+   LAYOUT: スマホ1カラム。PCでは中央に端末幅で表示 */
+:root{color-scheme:light dark;
+ --bg:light-dark(#e9ece6,#060a07);--paper:light-dark(#ffffff,#121a14);--ink:light-dark(#151a16,#eef3ee);
+ --sub:light-dark(#5d665f,#9aa89d);--line:light-dark(#d6dbd4,#26332a);--turf:#17633a;--turf2:#0f4a2a;
+ --red:light-dark(#d1202b,#ff5a5f);--hi:light-dark(#fff27a,#5a5310);--hiInk:light-dark(#151a16,#fff6a8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.dot{font-family:"DotGothic16",monospace}
+#phone{max-width:430px;margin:0 auto;min-height:100vh;background:var(--paper);display:flex;flex-direction:column;position:relative}
+@media(min-width:560px){#phone{margin:24px auto;min-height:820px;border-radius:28px;overflow:hidden;box-shadow:0 0 0 10px #1b1f1c,0 20px 50px #0006}}
+header{background:var(--turf);color:#fff;padding:14px 18px 12px;display:flex;align-items:baseline;gap:10px;border-bottom:4px solid var(--turf2)}
+header h1{margin:0;font:400 22px/1.1 "DotGothic16",monospace;flex:1}
+header .money{font:400 18px "DotGothic16",monospace;white-space:nowrap}
+main{flex:1;padding:16px;display:flex;flex-direction:column;gap:14px}
+h2{font:400 28px/1.1 "DotGothic16",monospace;margin:4px 0 0;text-wrap:balance}
+p{margin:0}.sub{color:var(--sub);font-size:14px}
+label{font-size:14px;color:var(--sub);display:block;margin-bottom:4px}
+input{width:100%;font:400 16px "Noto Sans JP";padding:12px;border:2px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink)}
+input.code{font:400 34px "DotGothic16",monospace;letter-spacing:.3em;text-align:center}
+button{font:700 16px "Noto Sans JP";min-height:44px;border-radius:10px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);padding:0 14px;cursor:pointer}
+button.go{background:var(--red);border-color:var(--red);color:#fff;width:100%;min-height:54px;font-size:18px}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #2b7bff;outline-offset:2px}
+.card{border:2px solid var(--line);border-radius:12px;padding:14px}
+.row{display:flex;align-items:center;gap:10px}
+.step{display:flex;align-items:center;gap:8px}.step b{font:400 24px "DotGothic16";min-width:2.2em;text-align:center}
+.step button{width:44px;padding:0}
+.chip{flex:none;width:30px;height:30px;display:inline-grid;vertical-align:middle;place-items:center;font:400 17px "DotGothic16";border:2px solid #0003;border-radius:4px}
+.mark{font:900 20px "Noto Sans JP";color:var(--red);width:22px;text-align:center;flex:none}
+.tags{font-size:13px;color:var(--sub);display:flex;flex-wrap:wrap;gap:4px 10px}
+.cond-g{color:var(--red);font-weight:700}.cond-b{color:#2a6bd1;font-weight:700}
+.horse{border-bottom:1px solid var(--line);padding:10px 0}
+.horse .name{font-weight:900;font-size:16px;line-height:1.25}
+.bet{display:flex;align-items:center;gap:6px;margin-top:8px}
+.bet button{width:44px;padding:0;font-size:20px}
+.bet .amt{flex:1;text-align:right;font:400 20px "DotGothic16";white-space:nowrap}
+.horse.mine .amt{background:var(--hi);color:var(--hiInk);border-radius:6px;padding:4px 8px}
+.seg{display:flex;gap:6px}.seg button{flex:1;min-height:40px;font-size:14px}.seg button.on{background:var(--ink);color:var(--paper)}
+.bar{position:sticky;bottom:0;background:var(--paper);border-top:2px solid var(--ink);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:grid;gap:8px}
+.bar .row{justify-content:space-between;font-size:14px}.bar .dot{font-size:20px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:12px;color:var(--sub);font-weight:400;text-align:left;padding:4px}
+td{padding:8px 4px;border-top:1px solid var(--line);vertical-align:middle}
+td.n{text-align:right;font-family:"DotGothic16";font-size:17px;white-space:nowrap}
+tr.mine td{background:var(--hi);color:var(--hiInk)}
+.board{position:relative;background:#0c120e;border-radius:12px;padding:6px;border:3px solid #2b3a2f}
+.lane{position:absolute;left:6px;right:6px;height:52px;display:flex;align-items:center;gap:8px;padding:0 8px;color:#e9f5ea;transition:transform .35s ease;border-bottom:1px dashed #ffffff1c}
+.lane .chip{border-color:#ffffff66}.lane .rk{font:400 26px "DotGothic16";width:28px;color:#ffd84a}
+.lane .nm{flex:1;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lane.mine{background:#ffd84a;color:#151a16;border-radius:8px}.lane.mine .rk{color:#151a16}
+.lane .gap{font:400 14px "DotGothic16";white-space:nowrap;opacity:.8}
+.prog{height:10px;background:var(--line);border-radius:5px;overflow:hidden}.prog i{display:block;height:100%;background:var(--turf);width:0}
+.big{font:400 clamp(40px,13vw,56px)/1 "DotGothic16";text-align:center}
+.pos{color:var(--red)}.neg{color:#2a6bd1}
+.note{font-size:13px;color:var(--sub);border-left:3px solid var(--line);padding-left:10px}
+@media(prefers-reduced-motion:reduce){.lane{transition:none}}
+</style>
+</head>
+<body>
+<div id="phone">
+ <header><h1 class="dot">ドット競馬</h1><span class="money" id="hdrMoney"></span></header>
+ <main id="app"></main>
+ <div id="barSlot"></div>
+</div>
+<!-- iPad（親端末）用のレース画面。作ってあるが、このプレビューでは表示しない -->
+<div id="ipad" hidden><canvas id="ipadCanvas" width="1024" height="560"></canvas></div>
+<script>
+{
+const SHOW_IPAD=false;
+const GATE=[["#fff","#111"],["#111","#fff"],["#d7262e","#fff"],["#1f5fd1","#fff"],["#f3d22c","#111"],["#1f8a3c","#fff"],["#f08a1c","#111"],["#f29ac0","#111"]];
+const STYLES=["逃げ","先行","差し","追込"];
+const MARKS=["◎","○","▲","△"];
+const COND=[["悪そう","cond-b"],["普通",""],["良さそう","cond-g"]];
+const L=1600;
+const $=s=>document.querySelector(s);
+const yen=n=>n.toLocaleString("ja-JP")+"円";
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+/* ===== 親端末（iPad）側のエンジン：馬の生成・オッズ・レース計算・配信 ===== */
+const Host={
+ cfg:{horses:6,races:5},race:0,horses:[],players:[],bets:{},listeners:[],
+ send(msg){this.listeners.forEach(f=>f(msg));if(SHOW_IPAD)IPad.on(msg)},
+ makeHorses(n){
+  const pre=shuffle(["ハヤ","ツキノ","ソラ","ホシノ","カゼノ","ヒカリ","アカツキ","ミナモ","ユキノ","コハク"]);
+  const suf=shuffle(["ドット","ピクセル","ハヤテ","ツバサ","ミライ","ボルト","ルミナ","ステラ","ノヴァ","マカロン"]);
+  return Array.from({length:n},(_,i)=>({no:i+1,name:pre[i]+suf[i],speed:Math.round(rnd(55,95)),stamina:Math.round(rnd(50,95)),style:STYLES[Math.floor(Math.random()*4)],cond:1,hist:[]}));
+ },
+ start(cfg,me){
+  this.cfg=cfg;this.race=0;this.horses=this.makeHorses(cfg.horses);
+  this.players=[{id:"me",name:me,money:10000,out:false},...["ゆうと","さき","けん"].map((n,i)=>({id:"cpu"+i,name:n,money:10000,out:false,cpu:true}))];
+  this.nextRace();
+ },
+ nextRace(){
+  this.race++;this.bets={};
+  this.horses.forEach(h=>{const r=Math.random();h.cond=r<.25?0:r<.75?1:2});
+  const ranked=[...this.horses].sort((a,b)=>this.score(b)-this.score(a));
+  this.horses.forEach(h=>h.mark="");
+  ranked.slice(0,Math.min(4,this.horses.length-1)).forEach((h,i)=>h.mark=MARKS[i]);
+  this.send({t:"card",race:this.race,of:this.cfg.races,horses:this.horses.map(({speed,stamina,...h})=>h),players:this.players});
+ },
+ score:h=>h.speed*.6+h.stamina*.4+(h.cond-1)*5,
+ cpuBet(p){
+  if(p.out)return{};
+  const w=this.horses.map(h=>({no:h.no,w:Math.max(1,this.score(h)-40+rnd(-15,25))+(h.hist.length&&h.hist.at(-1)===1?8:0)}));
+  const budget=Math.max(100,Math.floor(p.money*rnd(.12,.35)/100)*100);
+  const picks=w.sort((a,b)=>b.w-a.w+rnd(-12,12)).slice(0,Math.random()<.5?1:2);
+  const b={};let left=Math.min(budget,p.money);
+  picks.forEach((k,i)=>{const a=i===picks.length-1?left:Math.floor(left*rnd(.5,.75)/100)*100;if(a>=100){b[k.no]=a;left-=a}});
+  return b;
+ },
+ submit(id,bet){
+  this.bets[id]=bet;
+  this.players.filter(p=>p.cpu).forEach(p=>this.bets[p.id]=this.cpuBet(p));
+  const pool={};let total=0;
+  Object.values(this.bets).forEach(b=>Object.entries(b).forEach(([no,a])=>{pool[no]=(pool[no]||0)+a;total+=a}));
+  this.players.forEach(p=>{const s=Object.values(this.bets[p.id]||{}).reduce((x,y)=>x+y,0);p.money-=s});
+  this.odds={};this.horses.forEach(h=>this.odds[h.no]=pool[h.no]?Math.floor(total/pool[h.no]*10)/10:null);
+  this.pool=pool;this.total=total;
+  this.send({t:"odds",odds:this.odds,pool,total,bets:this.bets[id]});
+ },
+ run(){
+  const st=this.horses.map(h=>({no:h.no,p:0,late:Math.random()<.08?28:0,fin:0}));
+  let tick=0,order=[];
+  const early={"逃げ":1.08,"先行":1.03,"差し":.98,"追込":.94},late={"逃げ":.92,"先行":.99,"差し":1.05,"追込":1.11};
+  const loop=setInterval(()=>{
+   tick++;
+   st.forEach(s=>{
+    if(s.fin)return;const h=this.horses[s.no-1];const pr=s.p/L;
+    let v=6.4+h.speed/100*.7+(h.cond-1)*.12;
+    v*=pr<.6?early[h.style]:pr<.7?1:late[h.style]*(.94+h.stamina/1000);
+    v*=1+(Math.random()-.5)*(pr>.7?.34:.22);
+    if(tick<=s.late)v*=.55;
+    s.p=Math.min(L,s.p+v);
+    if(s.p>=L)s.fin=order.push(s.no)
+   });
+   const rank=[...st].sort((a,b)=>(a.fin||99)-(b.fin||99)||b.p-a.p);
+   const lead=Math.max(...st.map(s=>s.p));
+   this.send({t:"frame",rank:rank.map(s=>({no:s.no,p:s.p,fin:s.fin})),left:Math.max(0,Math.round(L-lead)),late:st.filter(s=>s.late&&tick<5).map(s=>s.no)});
+   if(order.length===st.length){clearInterval(loop);this.finish(order)}
+  },70);
+ },
+ finish(order){
+  order.forEach((no,i)=>this.horses[no-1].hist.push(i+1));
+  const win=order[0],odds=this.odds[win];
+  const pay={};
+  this.players.forEach(p=>{const a=(this.bets[p.id]||{})[win]||0;pay[p.id]=odds?Math.floor(a*odds/10)*10:0;p.money+=pay[p.id];if(p.money<100&&!p.out){p.out=this.race}});
+  const done=this.race>=this.cfg.races||this.players.every(p=>p.out)||this.players[0].out;
+  this.send({t:"result",order,win,odds,pay,players:this.players,done});
+ }
+};
+
+/* ===== iPad描画（ドット絵の馬が走る）— 親端末用 ===== */
+const IPad={
+ on(m){if(m.t!=="frame")return;const c=$("#ipadCanvas"),g=c.getContext("2d");g.fillStyle="#2f8f4e";g.fillRect(0,0,c.width,c.height);
+  const n=m.rank.length,lh=(c.height-40)/n;
+  m.rank.forEach(r=>{const y=20+(r.no-1)*lh,x=30+r.p/L*(c.width-120),[bg]=GATE[r.no-1];
+   g.fillStyle="#ffffff22";g.fillRect(0,y+lh-2,c.width,2);
+   const px=[[2,0,6,1],[0,1,8,2],[1,3,1,2],[6,3,1,2],[7,0,2,1]];g.fillStyle="#5a3a1e";px.forEach(([a,b,w,h])=>g.fillRect(x+a*8,y+b*8+6,w*8,h*8));
+   g.fillStyle=bg;g.fillRect(x+24,y,20,14)});
+  g.fillStyle="#fff";g.fillRect(c.width-80,0,4,c.height)}
+};
+if(SHOW_IPAD)$("#ipad").hidden=false;
+
+/* ===== スマホ側 ===== */
+const S={me:"",room:"",step:100,bet:{},card:null,money:10000};
+const app=$("#app"),bar=$("#barSlot");
+const chip=no=>`<span class="chip" style="background:${GATE[no-1][0]};color:${GATE[no-1][1]}">${no}</span>`;
+const setMoney=m=>{S.money=m;$("#hdrMoney").textContent=m==null?"":yen(m)};
+Host.listeners.push(m=>({card:showCard,odds:showOdds,frame:showFrame,result:showResult})[m.t](m));
+
+function showJoin(){
+ setMoney(null);bar.innerHTML="";
+ app.innerHTML=`<h2>部屋に参加</h2><p class="sub">親のiPadに出ている4桁の番号を入れてください。</p>
+ <div><label for="room">部屋番号</label><input id="room" class="code" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off"></div>
+ <div><label for="nm">あなたの名前</label><input id="nm" maxlength="10" placeholder="かず"></div>
+ <button class="go" id="join" disabled>参加する</button>
+ <p class="note">試作版：通信はつながず、この端末の中で親（iPad）と他の3人を動かしています。番号は何でも入れられます。</p>`;
+ const chk=()=>$("#join").disabled=!/^\d{4}$/.test($("#room").value);
+ $("#room").oninput=chk;
+ $("#join").onclick=()=>{S.room=$("#room").value;S.me=$("#nm").value.trim()||"あなた";showLobby()};
+}
+function showLobby(){
+ const cfg={horses:6,races:5};
+ const draw=()=>{app.innerHTML=`<h2>部屋 <span class="dot">${S.room}</span></h2>
+ <div class="card"><p class="sub">参加者</p><p style="font-weight:700">${S.me}（あなた）・ゆうと・さき・けん</p></div>
+ <div class="card"><p class="sub" style="margin-bottom:8px">親の設定（本番では iPad で選びます）</p>
+  <div class="row" style="justify-content:space-between"><span>出走頭数</span><div class="step"><button data-k="horses" data-d="-1" aria-label="減らす">−</button><b>${cfg.horses}</b><button data-k="horses" data-d="1" aria-label="増やす">＋</button></div></div>
+  <div class="row" style="justify-content:space-between;margin-top:10px"><span>レース数</span><div class="step"><button data-k="races" data-d="-1" aria-label="減らす">−</button><b>${cfg.races}</b><button data-k="races" data-d="1" aria-label="増やす">＋</button></div></div></div>
+ <p class="sub">持ち金は全員 10,000円 から。賭けは単勝、100円単位です。</p>
+ <button class="go" id="start">ゲーム開始</button>`;
+ app.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{const k=b.dataset.k,lim=k==="horses"?[4,8]:[1,10];cfg[k]=Math.min(lim[1],Math.max(lim[0],cfg[k]+ +b.dataset.d));draw()});
+ $("#start").onclick=()=>Host.start({...cfg},S.me)};
+ draw();
+}
+function showCard(m){
+ S.card=m;S.bet={};const me=m.players[0];setMoney(me.money);
+ if(me.out){Host.submit("me",{});return}
+ const render=()=>{
+  const used=Object.values(S.bet).reduce((a,b)=>a+b,0);
+  app.innerHTML=`<div class="row" style="justify-content:space-between"><h2>第${m.race}レース</h2><span class="sub dot">${m.race} / ${m.of}</span></div>
+  <p class="sub">出馬表。印はコンピュータ予想です。他の人の賭けは見えません。</p>
+  <div class="seg" role="group" aria-label="1回で増やす額">${[100,500,1000,5000].map(s=>`<button data-s="${s}" class="${S.step===s?"on":""}">${s.toLocaleString()}円</button>`).join("")}</div>
+  <div>${m.horses.map(h=>{const a=S.bet[h.no]||0,c=COND[h.cond];return `<div class="horse ${a?"mine":""}">
+   <div class="row">${chip(h.no)}<span class="mark">${h.mark}</span><div style="flex:1"><div class="name">${h.name}</div>
+   <div class="tags"><span>${h.style}</span><span class="${c[1]}">調子 ${c[0]}</span><span>戦績 ${h.hist.length?h.hist.map(x=>x+"着").join("・"):"なし"}</span></div></div></div>
+   <div class="bet"><button data-no="${h.no}" data-d="-1" aria-label="${h.no}番を減らす" ${a?"":"disabled"}>−</button><span class="amt">${a?yen(a):"—"}</span><button data-no="${h.no}" data-d="1" aria-label="${h.no}番に足す" ${used+S.step>me.money?"disabled":""}>＋</button></div></div>`}).join("")}</div>`;
+  bar.innerHTML=`<div class="bar"><div class="row"><span>賭け金 <b class="dot">${yen(used)}</b></span><span>残り <b class="dot">${yen(me.money-used)}</b></span></div><button class="go" id="send">${used?"この内容で送信":"見送る（賭けない）"}</button></div>`;
+  app.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{S.step=+b.dataset.s;render()});
+  app.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>{const no=b.dataset.no,d=+b.dataset.d;S.bet[no]=Math.max(0,(S.bet[no]||0)+d*S.step);if(!S.bet[no])delete S.bet[no];render()});
+  $("#send").onclick=()=>{bar.innerHTML="";app.innerHTML=`<h2>締切待ち</h2><p class="sub">全員の賭けがそろうとオッズが決まります…</p>`;setTimeout(()=>Host.submit("me",{...S.bet}),1200)};
+ };
+ render();
+}
+function showOdds(m){
+ setMoney(Host.players[0].money);
+ const hs=S.card.horses;
+ app.innerHTML=`<h2>オッズ確定</h2><p class="sub">全員の賭け金合計 <b class="dot">${yen(m.total)}</b>。倍率＝合計÷その馬に集まった額。</p>
+ <table><thead><tr><th>馬</th><th></th><th style="text-align:right">倍率</th><th style="text-align:right">あなた</th></tr></thead><tbody>
+ ${hs.map(h=>{const a=(m.bets||{})[h.no]||0,o=m.odds[h.no];return `<tr class="${a?"mine":""}"><td>${chip(h.no)}</td><td><b>${h.name}</b><div class="sub">${a?`当たれば ${yen(Math.floor(a*o/10)*10)}`:(o?"":"誰も賭けていない")}</div></td><td class="n">${o?o.toFixed(1)+"倍":"—"}</td><td class="n">${a?yen(a):""}</td></tr>`}).join("")}</tbody></table>
+ <p class="big" id="cd">3</p><p class="sub" style="text-align:center">まもなく発走</p>`;
+ let n=3;const t=setInterval(()=>{n--;if(n>0)$("#cd").textContent=n;else{clearInterval(t);startBoard();Host.run()}},1000);
+}
+let lanes={};
+function startBoard(){
+ const hs=S.card.horses,mine=Host.bets.me||{};
+ app.innerHTML=`<div class="row" style="justify-content:space-between"><h2>第${S.card.race}レース</h2><span class="dot" id="left" style="font-size:20px">残り ${L}m</span></div>
+ <div class="prog"><i id="pg"></i></div><p class="sub" id="msg">各馬いっせいにスタート！ 黄色があなたの馬です。</p>
+ <div class="board" style="height:${hs.length*52+12}px">${hs.map(h=>`<div class="lane ${mine[h.no]?"mine":""}" id="ln${h.no}"><span class="rk">-</span>${chip(h.no)}<span class="nm">${h.name}</span><span class="gap"></span></div>`).join("")}</div>`;
+}
+function showFrame(m){
+ m.rank.forEach((r,i)=>{const el=$("#ln"+r.no);if(!el)return;el.style.transform=`translateY(${6+i*52}px)`;el.querySelector(".rk").textContent=i+1;
+  el.querySelector(".gap").textContent=r.fin?r.fin+"着":i?"-"+Math.round((m.rank[0].p-r.p)/2.4*10)/10+"馬身":"先頭"});
+ $("#left").textContent=m.left?`残り ${m.left}m`:"ゴール！";$("#pg").style.width=(100-m.left/L*100)+"%";
+ if(m.late.length)$("#msg").textContent=m.late.map(n=>n+"番").join("・")+" 出遅れた！";
+ else if(m.left<400&&m.left>0)$("#msg").textContent="最後の直線！";
+}
+function showResult(m){
+ const me=m.players[0],pay=m.pay.me,spent=Object.values(Host.bets.me||{}).reduce((a,b)=>a+b,0);
+ setMoney(me.money);
+ const h=n=>S.card.horses[n-1];
+ const diff=pay-spent;
+ setTimeout(()=>{
+ app.innerHTML=`<h2>結果</h2>
+ <div class="card" style="text-align:center"><p class="sub">1着</p><p style="font-weight:900;font-size:20px">${chip(m.win)} ${h(m.win).name}</p><p class="sub">単勝 ${m.odds?m.odds.toFixed(1)+"倍":"的中なし"}</p></div>
+ <div class="card" style="text-align:center"><p class="sub">${spent?(pay?"的中！払戻":"はずれ"):"見送り"}</p><p class="big ${diff>0?"pos":diff<0?"neg":""}">${diff>0?"+":""}${diff.toLocaleString()}</p><p class="sub">持ち金 ${yen(me.money)}</p></div>
+ <table><thead><tr><th>着</th><th>馬</th></tr></thead><tbody>${m.order.map((n,i)=>`<tr class="${(Host.bets.me||{})[n]?"mine":""}"><td class="n" style="text-align:left">${i+1}</td><td>${chip(n)} <b>${h(n).name}</b></td></tr>`).join("")}</tbody></table>
+ <table><thead><tr><th>プレイヤー</th><th style="text-align:right">持ち金</th></tr></thead><tbody>${[...m.players].sort((a,b)=>b.money-a.money).map(p=>`<tr class="${p.id==="me"?"mine":""}"><td>${p.name}${p.out?`<span class="sub">（第${p.out}Rで終了）</span>`:""}</td><td class="n">${yen(p.money)}</td></tr>`).join("")}</tbody></table>
+ <button class="go" id="nx">${m.done?"最終結果へ":"次のレースへ"}</button>
+ ${m.done?"":`<p class="note">本番では親のiPadが次のレースに進めます。</p>`}`;
+ $("#nx").onclick=()=>m.done?showFinal(m.players):Host.nextRace();
+ },900);
+}
+function showFinal(ps){
+ const r=[...ps].sort((a,b)=>b.money-a.money);const myRank=r.findIndex(p=>p.id==="me")+1;
+ app.innerHTML=`<h2>最終結果</h2><p class="big">${myRank}位</p><p class="sub" style="text-align:center">${myRank===1?"おめでとう！ 一番のやりくり上手です。":"持ち金の多い順で決まりました。"}</p>
+ <table><tbody>${r.map((p,i)=>`<tr class="${p.id==="me"?"mine":""}"><td class="n" style="text-align:left">${i+1}位</td><td><b>${p.name}</b></td><td class="n">${yen(p.money)}</td></tr>`).join("")}</tbody></table>
+ <button class="go" id="again">もう一度あそぶ</button>`;
+ $("#again").onclick=showLobby;
+}
+showJoin();
+}
+</script>
+</body>
+</html>
