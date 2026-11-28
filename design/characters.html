@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>キャラクター案</title>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0c120e;--panel:#141d17;--line:#26332a;--fg:#eef3ee;--sub:#9aa89d;--hi:#ffd84a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 "Noto Sans JP",system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 48px}
+h1{font:400 28px/1.2 "DotGothic16",monospace;margin:0 0 6px;color:var(--hi)}
+.lead{color:var(--sub);margin:0 0 14px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+.bar span{color:var(--sub);font-size:13px}
+button{font:700 14px "Noto Sans JP";min-height:40px;padding:0 14px;border-radius:8px;border:2px solid var(--fg);background:transparent;color:var(--fg);cursor:pointer}
+button[aria-pressed=true]{background:var(--hi);border-color:var(--hi);color:#151a16}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:14px}
+.head{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.head h2{font:400 22px "DotGothic16",monospace;margin:0}
+.head p{margin:0;color:var(--sub);font-size:13px}
+.faces{display:flex;gap:6px;margin-left:auto}
+canvas{display:block;image-rendering:pixelated}
+.track{width:100%;height:auto;border-radius:6px}
+.face{width:42px;height:42px;border:3px solid;background:#dfe9e0;outline:1px solid #f4f4f0}
+</style>
+</head>
+<body>
+<main>
+  <h1>キャラクター案</h1>
+  <p class="lead">馬の代わりに走らせるキャラクターの案です。どれも20×20ドット・4コマ。首輪・腹巻き・マフラーなどの色（ここでは赤・青・黄・緑）が、ゲームでは勝負服の色になり、番号の見分けに使います。いちばん下は今の馬（32×32）です。</p>
+  <div class="bar"><span>表示の大きさ</span><button data-s="3">3倍</button><button data-s="4" aria-pressed="true">4倍</button><button data-s="5">5倍</button></div>
+  <div id="list"></div>
+</main>
+<script src="characters.js"></script>
+<script src="../sprites.js"></script>
+<script>
+{
+const SILKS=["#d7262e","#1f5fd1","#f3d22c","#1f8a3c"];
+const NOTES={"犬（柴）":"ドッグラン。前足・後ろ足をそろえて跳ねる走り","ブタ":"ぶたレース。短い足でとことこ、おなかに腹巻き","ダチョウ":"長い脚で大またに走る。いちばん速そう","ペンギン":"体を左右に揺らしてぺたぺた。マフラー","ヒヨコ":"丸い体ではねる。はちまき","今の馬":"いまのゲームの馬（比べる用）"};
+const FACE={"犬（柴）":[10,1,10,10],"ブタ":[10,3,10,10],"ダチョウ":[9,0,10,10],"ペンギン":[5,1,12,12],"ヒヨコ":[5,2,13,13],"今の馬":[20,5,12,12]};
+const shade=(hex,f)=>{const v=parseInt(hex.slice(1),16),m=x=>Math.max(0,Math.min(255,Math.round(x*f)));return `rgb(${m(v>>16)},${m(v>>8&255)},${m(v&255)})`};
+const toRGB=c=>{const x=document.createElement("canvas").getContext("2d");x.fillStyle=c;x.fillRect(0,0,1,1);return x.getImageData(0,0,1,1).data};
+function paint(n,codes,pal){const cv=document.createElement("canvas");cv.width=cv.height=n;const g=cv.getContext("2d"),img=g.createImageData(n,n),rgb={};
+ for(const k in pal)rgb[k]=toRGB(pal[k]);for(let i=0;i<codes.length;i++){const v=codes[i];if(v)img.data.set(rgb[v],i*4)}g.putImageData(img,0,0);return cv}
+// キャラ案：役割 1〜7は決まった色、8・9は勝負服の色
+const kinds=CHARAS.list.map(c=>({name:c.name,n:CHARAS.size,make:silk=>c.frames.map(f=>paint(CHARAS.size,[...f].map(Number),{1:c.colors[0],2:c.colors[1],3:c.colors[2],4:c.colors[3],5:c.colors[4],6:c.colors[5],7:c.colors[6],8:silk,9:shade(silk,.62)}))}));
+// 今の馬（鹿毛）
+{const sp=HORSE_SPRITE,R=sp.roles,C="0123456789abcdefghijklmnopqrstuvwxyz";
+ const dec=str=>{const px=[];for(let i=0;i<str.length;i++){const ch=str[i];if(ch==="~"){const k=C.indexOf(str[i+1]),v=C.indexOf(str[i+2]);for(let j=0;j<k;j++)px.push(v);i+=2}else px.push(C.indexOf(ch))}return px};
+ const co=["#c47848","#964f31","#5d2e1f","#231b1b","#463736","#6e3a25","#171212","#2a1712"];
+ kinds.push({name:"今の馬",n:sp.size,make:silk=>sp.frames.map(f=>paint(sp.size,dec(f),{[R.OUT]:co[7],[R.HI]:co[0],[R.BASE]:co[1],[R.SH]:co[2],[R.PT]:co[3],[R.PTHI]:co[4],[R.FAR]:co[5],[R.FARPT]:co[6],[R.SHI]:silk,[R.SILK]:silk,[R.SSH]:shade(silk,.62),[R.CAP]:"#ffffff",[R.CAPSH]:"#bbbbbb",[R.PANT]:"#ececec",[R.BOOT]:"#1e1e22",[R.HOOF]:"#3c322d",[R.CLOTH]:"#f5f5f0",[R.EYE]:"#0a0a0a"}))})}
+let scale=4;const rows=[];
+const list=document.getElementById("list");
+kinds.forEach(k=>{
+ const sec=document.createElement("section");
+ sec.innerHTML=`<div class="head"><h2>${k.name}</h2><p>${NOTES[k.name]||""}</p><div class="faces"></div></div>`;
+ const runners=SILKS.map((s,i)=>({fr:k.make(s),x:60+i*200+Math.random()*60,v:3.6+i*.2+Math.random()*.4,silk:s}));
+ runners.forEach(r=>{const f=document.createElement("canvas");f.className="face";f.width=f.height=FACE[k.name][2];f.style.borderColor=r.silk;
+  f.getContext("2d").drawImage(r.fr[0],...FACE[k.name],0,0,FACE[k.name][2],FACE[k.name][3]);sec.querySelector(".faces").append(f)});
+ const cv=document.createElement("canvas");cv.className="track";cv.width=960;sec.append(cv);list.append(sec);
+ rows.push({k,cv,runners});
+});
+function size(){rows.forEach(r=>{const h=r.k.n*scale;r.cv.height=Math.round(h*2.2+24)})}
+size();
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{scale=+b.dataset.s;document.querySelectorAll("[data-s]").forEach(x=>x.setAttribute("aria-pressed",x===b));size()});
+let last=performance.now();
+function loop(now){const dt=Math.min(50,now-last)/16.7;last=now;
+ rows.forEach(({k,cv,runners})=>{const g=cv.getContext("2d"),W=cv.width,H=cv.height,sz=k.n*scale;g.imageSmoothingEnabled=false;
+  for(let y=0;y<H;y+=12){g.fillStyle=(y/12)%2?"#2f8f4e":"#2a8447";g.fillRect(0,y,W,12)}
+  g.fillStyle="#f4f4f0";g.fillRect(0,3,W,3);for(let x=0;x<W;x+=48)g.fillRect(x,3,3,10);
+  runners.forEach((r,i)=>{r.x+=r.v*dt*scale/4;if(r.x>W+20)r.x=-sz-Math.random()*200;
+   const fi=((Math.floor(r.x/(scale*5))%r.fr.length)+r.fr.length)%r.fr.length,x=Math.round(r.x/scale)*scale;
+   const by=Math.round(14+sz+i*(H-18-sz)/(runners.length-1));
+   g.fillStyle="#0003";g.fillRect(x+sz*.2,Math.round(by-scale),sz*.6,scale);
+   g.drawImage(r.fr[fi],x,by-sz,sz,sz)});
+ });
+ requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

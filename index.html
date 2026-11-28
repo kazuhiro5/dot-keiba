@@ -192,7 +192,7 @@ const IPad={
   if(!m||!hs.length){txt("ドット競馬",W/2,H/2-20,56,"#ffd84a","center");txt(`部屋番号 ${S.room||"----"}`,W/2,H/2+40,32,"#fff","center");return}
   txt(`第${Host.race}レース`,24,44,32,"#ffd84a");
   if(m.t==="card"){txt("出馬表",W-24,44,26,"#fff","right");txt("みんな賭けてね！ 締切を待っています…",W/2,H-24,22,"#9fd0aa","center");
-   hs.forEach((h,i)=>{const y=80+i*((H-130)/hs.length);this.chip(g,h.no,30,y,F);txt(h.mark||"",90,y+26,26,"#ff5a5f");txt(h.name,125,y+26,26);txt(`${h.style}　調子 ${COND[h.cond][0]}`,W-30,y+26,20,"#bcd","right")});return}
+   hs.forEach((h,i)=>{const y=80+i*((H-130)/hs.length);this.chip(g,h.no,30,y,F);this.faceTile(g,h,74,y-10);txt(h.mark||"",140,y+26,26,"#ff5a5f");txt(h.name,175,y+26,26);txt(`${h.style}　調子 ${COND[h.cond][0]}`,W-30,y+26,20,"#bcd","right")});return}
   if(m.t==="odds"){txt(`オッズ確定　賭け金合計 ${yen(m.total)}`,W-24,44,22,"#fff","right");
    hs.forEach((h,i)=>{const y=80+i*((H-130)/hs.length),o=m.odds[h.no];this.chip(g,h.no,30,y,F);txt(h.name,90,y+26,26);txt(o?o.toFixed(1)+"倍":"—",W-30,y+26,30,"#ffd84a","right")});txt("まもなく発走",W/2,H-24,24,"#9fd0aa","center");return}
   if(m.t==="result"){txt("結果",W-24,44,26,"#fff","right");m.order.forEach((no,i)=>{const y=80+i*((H-130)/m.order.length);txt(i+1+"着",30,y+26,28,"#ffd84a");this.chip(g,no,110,y,F);txt(hs[no-1].name,170,y+26,26)});
@@ -237,7 +237,7 @@ const IPad={
   g.fillStyle="#0c120e";g.fillRect(0,0,W,64);
   g.font=`32px ${F}`;g.fillStyle="#ffd84a";g.textAlign="left";g.fillText(`第${Host.race}レース`,24,44);
   g.font=`26px ${F}`;g.fillStyle="#fff";g.textAlign="right";g.fillText(m.left?`残り ${m.left}m`:"ゴール！",W-24,44);
-  const top=64,n=hs.length,lh=(H-top-24)/n,sc=4,sz=HORSE_SPRITE.size,x0=112,x1=W-150,goal=x1+sz*sc*.95;
+  const top=64,n=hs.length,lh=(H-top-24)/n,sc=3,sz=HORSE_SPRITE.size,x0=112,x1=W-150,goal=x1+sz*sc*.95;
   // 芝（2色の縞）と内ラチ
   for(let y=top;y<H;y+=16){g.fillStyle=((y-top)/16)%2?"#2f8f4e":"#2a8447";g.fillRect(0,y,W,16)}
   g.fillStyle="#f4f4f0";g.fillRect(0,top+4,W,4);for(let x=0;x<W;x+=48)g.fillRect(x,top+4,4,14);
@@ -249,7 +249,7 @@ const IPad={
   for(let i=0;i<n;i++){const h=hs[i],p=pos[h.no]??0,fr=this.horseFrames(h);
    const base=Math.round(top+24+(i+1)*lh),x=Math.round((x0+p/L*(x1-x0))/sc)*sc;
    const k=Math.floor(p/L*48*8+h.no*3)%8;
-   this.chip(g,h.no,6,base-lh/2-17,F);{const fy=Math.round(base-lh/2-27);g.fillStyle="#f4f4f0";g.fillRect(44,fy-1,56,56);g.fillStyle=h.silk;g.fillRect(45,fy,54,54);g.fillStyle="#dfe9e0";g.fillRect(48,fy+3,48,48);g.drawImage(fr.face,48,fy+3,48,48)}
+   this.chip(g,h.no,6,base-lh/2-17,F);this.faceTile(g,h,45,Math.round(base-lh/2-27));
    g.fillStyle="#0003";g.fillRect(x+4*sc,base-sc,22*sc,sc);
    // 土ぼこり：後ろ脚のあたりから、走っている間だけ出す
    if(p>0&&p<L&&(k===1||k===2)&&Math.random()<.5)dust.push({x:x+(6+Math.random()*4)*sc,y:base-sc*(1+Math.random()*2),t:now,v:.02+Math.random()*.03});
@@ -260,6 +260,9 @@ const IPad={
    g.fillStyle=`rgba(214,196,150,${(1-age)*.8})`;const s=age<.5?sc:sc*2;
    g.fillRect(Math.round((d.x-age*30)/sc)*sc,Math.round((d.y-age*d.v*400)/sc)*sc,s,s)}
  },
+ /* 馬の横顔（16x16を3倍）。枠は勝負服の色 */
+ faceTile(g,h,x,y){const f=this.horseFrames(h).face;g.imageSmoothingEnabled=false;
+  g.fillStyle="#f4f4f0";g.fillRect(x-1,y-1,56,56);g.fillStyle=h.silk;g.fillRect(x,y,54,54);g.fillStyle="#dfe9e0";g.fillRect(x+3,y+3,48,48);g.drawImage(f,x+3,y+3,48,48)},
  chip(g,no,x,y,F){const[bg,fg]=GATE[no-1];g.fillStyle=bg;g.fillRect(x,y,34,34);g.strokeStyle="#0005";g.lineWidth=2;g.strokeRect(x,y,34,34);g.fillStyle=fg;g.font=`22px ${F}`;g.textAlign="center";g.fillText(no,x+17,y+26)}
 };
 let ipadOn=false;

@@ -7,3 +7,5 @@
 - レースの描画：`frame` を受け取ったら位置を覚えるだけで、`IPad.startLoop` が requestAnimationFrame で前後の位置を補間して描く。脚のコマは進んだ距離で決める（1レース40完歩）。馬の絵は出馬表（`card`）の時に馬ごとに作って取っておく。
 - 重さ（PCのChrome・8頭・32x32を4倍・土ぼこり込み）：1回の描画 平均約1.2ms・最大4.9ms。`window.dotKeibaPerf` で見られる。iPad実機は未測定。
 - 64x64はオーナーが「画質が良すぎて気持ち悪い」として32x32に戻した（2026-11-28）。細かくしすぎない。
+- `design/characters.html`：馬の代わりのキャラ案（犬・ブタ・ダチョウ・ペンギン・ヒヨコ、20x20・4コマ）を並べて比べるページ。`python tools/make_chara.py` で `design/characters.js` を作る。公開前に消すか残すかオーナーに確認する。
+- レースの馬は3倍表示（オーナー：小さくてよい）。iPadの出馬表とレースの左に横顔（`IPad.faceTile`）。
