@@ -86,6 +86,7 @@ body.both .stage{flex-direction:column-reverse}
 </div>
 <div id="ipad" hidden><p class="ipadLbl">親端末（iPad）の画面 — デモ表示</p><div class="ipadFrame"><canvas id="ipadCanvas" width="1024" height="680"></canvas></div></div>
 </div>
+<script src="sprites.js"></script>
 <script>
 {
 const GATE=[["#fff","#111"],["#111","#fff"],["#d7262e","#fff"],["#1f5fd1","#fff"],["#f3d22c","#111"],["#1f8a3c","#fff"],["#f08a1c","#111"],["#f29ac0","#111"]];
@@ -93,6 +94,14 @@ const STYLES=["逃げ","先行","差し","追込"];
 const MARKS=["◎","○","▲","△"];
 const COND=[["悪そう","cond-b"],["普通",""],["良さそう","cond-g"]];
 const L=1600;
+/* 毛色：ハイライト・地の色・影・たてがみ等・その明るい所・奥の脚・奥の脚の先・輪郭 */
+const COATS=[
+ {name:"鹿毛",c:["#c47848","#964f31","#5d2e1f","#231b1b","#463736","#6e3a25","#171212","#2a1712"]},
+ {name:"栗毛",c:["#e08a52","#b55a2e","#73361c","#8a3e1c","#c8703c","#85421f","#5e2a14","#3a1a0c"]},
+ {name:"芦毛",c:["#eef2f5","#bcc4cb","#7d868e","#8c969e","#d0d7de","#8a9299","#5c646b","#353b40"]},
+ {name:"黒鹿毛",c:["#8a5034","#5e3322","#3a1e15","#1a1414","#3a2e2c","#432419","#0f0b0b","#160c09"]},
+ {name:"青鹿毛",c:["#5f5058","#382c33","#221a1f","#141114","#3a3236","#271f23","#0c0a0c","#0a0809"]}];
+const SILKS=["#d7262e","#1f5fd1","#f3d22c","#1f8a3c","#f08a1c","#8e3fc2","#00a6b4","#e85b9c","#ffffff","#2b2b2b"];
 const $=s=>document.querySelector(s);
 const yen=n=>n.toLocaleString("ja-JP")+"円";
 const rnd=(a,b)=>a+Math.random()*(b-a);
@@ -105,7 +114,8 @@ const Host={
  makeHorses(n){
   const pre=shuffle(["ハヤ","ツキノ","ソラ","ホシノ","カゼノ","ヒカリ","アカツキ","ミナモ","ユキノ","コハク"]);
   const suf=shuffle(["ドット","ピクセル","ハヤテ","ツバサ","ミライ","ボルト","ルミナ","ステラ","ノヴァ","マカロン"]);
-  return Array.from({length:n},(_,i)=>({no:i+1,name:pre[i]+suf[i],speed:Math.round(rnd(55,95)),stamina:Math.round(rnd(50,95)),style:STYLES[Math.floor(Math.random()*4)],cond:1,hist:[]}));
+  const silks=shuffle([...SILKS]);
+  return Array.from({length:n},(_,i)=>({no:i+1,name:pre[i]+suf[i],speed:Math.round(rnd(55,95)),stamina:Math.round(rnd(50,95)),style:STYLES[Math.floor(Math.random()*4)],cond:1,hist:[],coat:COATS[Math.floor(Math.random()*COATS.length)].name,silk:silks[i]}));
  },
  start(cfg,me){
   this.cfg=cfg;this.race=0;this.horses=this.makeHorses(cfg.horses);
@@ -174,7 +184,7 @@ const Host={
 /* ===== iPad描画（ドット絵の馬が走る）— 親端末用 ===== */
 const IPad={
  last:null,tick:0,
- on(m){if(m.t==="frame")this.tick++;this.last=m;if(ipadOn)this.draw(m)},
+ on(m){if(m.t==="frame")this.tick++;else{this.cur=null;this.prev=null}if(m.t==="card")Host.horses.forEach(h=>this.horseFrames(h));this.last=m;if(ipadOn)this.draw(m)},
  draw(m){
   const c=$("#ipadCanvas"),g=c.getContext("2d"),W=c.width,H=c.height,F='"DotGothic16",monospace';
   const hs=Host.horses,txt=(t,x,y,sz,col="#fff",al="left")=>{g.font=`${sz}px ${F}`;g.fillStyle=col;g.textAlign=al;g.fillText(t,x,y)};
@@ -187,18 +197,58 @@ const IPad={
    hs.forEach((h,i)=>{const y=80+i*((H-130)/hs.length),o=m.odds[h.no];this.chip(g,h.no,30,y,F);txt(h.name,90,y+26,26);txt(o?o.toFixed(1)+"倍":"—",W-30,y+26,30,"#ffd84a","right")});txt("まもなく発走",W/2,H-24,24,"#9fd0aa","center");return}
   if(m.t==="result"){txt("結果",W-24,44,26,"#fff","right");m.order.forEach((no,i)=>{const y=80+i*((H-130)/m.order.length);txt(i+1+"着",30,y+26,28,"#ffd84a");this.chip(g,no,110,y,F);txt(hs[no-1].name,170,y+26,26)});
    txt(`単勝 ${m.odds?m.odds.toFixed(1)+"倍":"的中なし"}`,W/2,H-24,24,"#9fd0aa","center");return}
-  // frame: レース
-  txt(m.left?`残り ${m.left}m`:"ゴール！",W-24,44,26,"#fff","right");
-  const top=64,lh=(H-top-10)/hs.length,x0=70,x1=W-60;
-  g.fillStyle="#2f8f4e";g.fillRect(0,top,W,H-top);
-  for(let i=0;i<hs.length;i++){g.fillStyle=i%2?"#2a8447":"#33955a";g.fillRect(0,top+i*lh,W,lh)}
-  g.fillStyle="#fff";g.fillRect(x1+30,top,6,H-top);
-  m.rank.forEach(r=>{const y=top+(r.no-1)*lh,x=x0+r.p/L*(x1-x0)-60,sz=Math.min(8,lh/7),leg=(this.tick+r.no)%2;
-   this.chip(g,r.no,8,y+lh/2-15,F);
-   const body=[[1,1,7,3],[7,0,2,2],[8,0,1,1],[0,1,1,2]],legs=leg?[[1,4,1,2],[6,4,1,2]]:[[2,4,1,2],[5,4,1,2]];
-   g.fillStyle="#6b4423";[...body,...legs].forEach(([a,b,w,h])=>g.fillRect(x+a*sz,y+lh/2-3*sz+b*sz,w*sz,h*sz));
-   g.fillStyle=GATE[r.no-1][0];g.fillRect(x+3*sz,y+lh/2-5*sz,3*sz,2*sz);
-   if(r.fin)txt(r.fin+"着",x+10*sz,y+lh/2+8,20,"#ffd84a")});
+  // frame: レース（描くのは raceLoop。ここでは受け取った位置を覚えるだけ）
+  this.prev=this.cur||m;this.cur=m;this.curAt=performance.now();
+  if(!this.loop)this.startLoop();
+ },
+ sprites:{},
+ /* 馬ごとの絵（8コマ）を最初に1回だけ作って取っておく */
+ horseFrames(h){
+  const key=h.no+h.coat+h.silk;if(this.sprites[key])return this.sprites[key];
+  const sp=HORSE_SPRITE,n=sp.size,R=sp.roles,co=COATS.find(c=>c.name===h.coat).c;
+  const shade=(hex,f)=>{const v=parseInt(hex.slice(1),16),r=v>>16,g=v>>8&255,b=v&255,m=x=>Math.max(0,Math.min(255,Math.round(f>1?x+(255-x)*(f-1):x*f)));return `rgb(${m(r)},${m(g)},${m(b)})`};
+  const cap=GATE[h.no-1][0];
+  const pal={[R.OUT]:co[7],[R.HI]:co[0],[R.BASE]:co[1],[R.SH]:co[2],[R.PT]:co[3],[R.PTHI]:co[4],[R.FAR]:co[5],[R.FARPT]:co[6],
+   [R.SHI]:shade(h.silk,1.35),[R.SILK]:h.silk,[R.SSH]:shade(h.silk,.62),[R.CAP]:cap,[R.CAPSH]:shade(cap,.7),
+   [R.PANT]:"#ececec",[R.BOOT]:"#1e1e22",[R.HOOF]:"#3c322d",[R.CLOTH]:"#f5f5f0",[R.EYE]:"#0a0a0a"};
+  const C="0123456789abcdefghijklmnopqrstuvwxyz",ctx=document.createElement("canvas").getContext("2d"),rgb={};
+  for(const k in pal){ctx.fillStyle=pal[k];ctx.fillRect(0,0,1,1);rgb[k]=ctx.getImageData(0,0,1,1).data}
+  const out=sp.frames.map(str=>{
+   const px=[];for(let i=0;i<str.length;i++){const ch=str[i];if(ch==="~"){const k=C.indexOf(str[i+1]),v=C.indexOf(str[i+2]);for(let j=0;j<k;j++)px.push(v);i+=2}else px.push(C.indexOf(ch))}
+   const cv=document.createElement("canvas");cv.width=cv.height=n;const g=cv.getContext("2d"),img=g.createImageData(n,n);
+   px.forEach((v,i)=>{if(v){const q=rgb[v];img.data.set(q,i*4)}});
+   g.putImageData(img,0,0);return cv});
+  return this.sprites[key]=out;
+ },
+ startLoop(){
+  const step=()=>{
+   if(!this.cur||this.last.t!=="frame"){this.loop=null;return}
+   if(ipadOn){const t0=performance.now();this.drawRace();const dt=performance.now()-t0;
+    const pf=this.perf||(this.perf=window.dotKeibaPerf={n:0,sum:0,max:0});pf.n++;pf.sum+=dt;pf.max=Math.max(pf.max,dt)}
+   this.loop=requestAnimationFrame(step)};
+  this.loop=requestAnimationFrame(step);
+ },
+ drawRace(){
+  const c=$("#ipadCanvas"),g=c.getContext("2d"),W=c.width,H=c.height,F='"DotGothic16",monospace',hs=Host.horses,m=this.cur;
+  const a=Math.min(1,(performance.now()-this.curAt)/70),pos={};
+  this.prev.rank.forEach(r=>pos[r.no]=r.p);m.rank.forEach(r=>pos[r.no]=(pos[r.no]??r.p)+(r.p-(pos[r.no]??r.p))*a);
+  g.imageSmoothingEnabled=false;
+  g.fillStyle="#0c120e";g.fillRect(0,0,W,64);
+  g.font=`32px ${F}`;g.fillStyle="#ffd84a";g.textAlign="left";g.fillText(`第${Host.race}レース`,24,44);
+  g.font=`26px ${F}`;g.fillStyle="#fff";g.textAlign="right";g.fillText(m.left?`残り ${m.left}m`:"ゴール！",W-24,44);
+  const top=64,n=hs.length,lh=(H-top-24)/n,sc=2,x0=48,x1=W-150,goal=x1+64*sc*.92;
+  // 芝（2色の縞）と内ラチ
+  for(let y=top;y<H;y+=16){g.fillStyle=((y-top)/16)%2?"#2f8f4e":"#2a8447";g.fillRect(0,y,W,16)}
+  g.fillStyle="#f4f4f0";g.fillRect(0,top+4,W,4);for(let x=0;x<W;x+=48)g.fillRect(x,top+4,4,14);
+  g.fillStyle="#fff";g.fillRect(goal,top,6,H-top);
+  // 奥の馬から順に描く
+  for(let i=0;i<n;i++){const h=hs[i],p=pos[h.no]??0,fr=this.horseFrames(h);
+   const base=Math.round(top+24+(i+1)*lh),x=Math.round(x0+p/L*(x1-x0));
+   const k=Math.floor(p/L*40*8+h.no*3)%8;
+   g.fillStyle="#0003";g.beginPath();g.ellipse(x+31*sc,base-2,22*sc,3*sc,0,0,7);g.fill();
+   g.drawImage(fr[k],x,base-62*sc,64*sc,64*sc);
+   this.chip(g,h.no,8,base-40,F);
+   const r=m.rank.find(r=>r.no===h.no);if(r&&r.fin){g.font=`22px ${F}`;g.fillStyle="#ffd84a";g.textAlign="left";g.fillText(r.fin+"着",Math.min(x+64*sc,W-60),base-50)}}
  },
  chip(g,no,x,y,F){const[bg,fg]=GATE[no-1];g.fillStyle=bg;g.fillRect(x,y,34,34);g.strokeStyle="#0005";g.lineWidth=2;g.strokeRect(x,y,34,34);g.fillStyle=fg;g.font=`22px ${F}`;g.textAlign="center";g.fillText(no,x+17,y+26)}
 };
