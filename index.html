@@ -152,9 +152,12 @@ const Host={
  },
  run(){
   const st=this.horses.map(h=>({no:h.no,p:0,late:Math.random()<.08?28:0,fin:0}));
-  let tick=0,order=[];
+  let tick=0,order=[],straight=false,after=-1;
   const early={"逃げ":1.08,"先行":1.03,"差し":.98,"追込":.94},late={"逃げ":.92,"先行":.99,"差し":1.05,"追込":1.11};
-  const loop=setInterval(()=>{
+  /* 次のコマまでの時間を変えて演出する（全員のスマホも同じ速さで進む）
+     ・先頭が残り400mに入ったら、0.5秒止める（iPadは真っ黒に「最後の直線！」）
+     ・先頭がゴールの手前30mから、1着が入って2コマ後までは1コマ0.5秒（約3秒のスローモーション） */
+  const step=()=>{
    tick++;
    st.forEach(s=>{
     if(s.fin)return;const h=this.horses[s.no-1];const pr=s.p/L;
@@ -167,9 +170,16 @@ const Host={
    });
    const rank=[...st].sort((a,b)=>(a.fin||99)-(b.fin||99)||b.p-a.p);
    const lead=Math.max(...st.map(s=>s.p));
-   this.send({t:"frame",rank:rank.map(s=>({no:s.no,p:s.p,fin:s.fin})),left:Math.max(0,Math.round(L-lead)),late:st.filter(s=>s.late&&tick<5).map(s=>s.no)});
-   if(order.length===st.length){clearInterval(loop);this.finish(order)}
-  },70);
+   let dt=70,flag=false;
+   if(!straight&&L-lead<=400){straight=flag=true;dt=570}
+   if(!order.length&&lead>=L-30)dt=500;
+   if(order.length&&after<0)after=2;
+   if(after>0){dt=500;after--}
+   this.send({t:"frame",tick,dt,straight:flag,rank:rank.map(s=>({no:s.no,p:s.p,fin:s.fin})),left:Math.max(0,Math.round(L-lead)),late:st.filter(s=>s.late&&tick<5).map(s=>s.no)});
+   if(order.length===st.length){this.finish(order);return}
+   setTimeout(step,dt);
+  };
+  setTimeout(step,70);
  },
  finish(order){
   order.forEach((no,i)=>this.horses[no-1].hist.push(i+1));
@@ -187,7 +197,7 @@ const IPad={
  on(m){
   const now=performance.now();
   if(m.t==="frame")this.tick++;
-  if(m.t==="card"){Host.horses.forEach(h=>this.horseFrames(h));Object.assign(this,{finAt:{},cur:null,prev:null,climax:false,cam:null,banner:null,photo:null,goalDone:false,holdUntil:0,dust:[]})}
+  if(m.t==="card"){Host.horses.forEach(h=>this.horseFrames(h));Object.assign(this,{black:null,finAt:{},cur:null,prev:null,climax:false,cam:null,banner:null,photo:null,goalDone:false,holdUntil:0,dust:[]})}
   this.last=m;
   // ゴールの演出（写真判定など）の間は、結果の画面を待たせる
   if(m.t==="result"&&now<this.holdUntil){setTimeout(()=>{if(this.last===m&&ipadOn)this.draw(m)},this.holdUntil-now);return}
@@ -246,12 +256,15 @@ const IPad={
    g.drawImage(ph.snap,0,0);g.save();g.globalCompositeOperation="color";g.fillStyle="#a8865a";g.fillRect(0,64,W,H-64);g.restore();
    g.fillStyle="#0004";g.fillRect(0,64,W,H-64);g.fillStyle="#ff3b3b";g.fillRect(ph.line,64,3,H-64);
    const blink=Math.floor(now/400)%2;g.fillStyle="#000a";g.fillRect(W/2-170,H/2-50,340,84);txt("写真判定",W/2,H/2+10,48,blink?"#fff":"#ffd84a","center");return}
-  const a=Math.min(1,(now-this.curAt)/70),pos={};
+  const a=Math.min(1,(now-this.curAt)/(m.dt||70)),pos={},simNow=((this.prev.tick||0)+a)*70;
   this.prev.rank.forEach(r=>pos[r.no]=r.p);m.rank.forEach(r=>pos[r.no]=(pos[r.no]??r.p)+(r.p-(pos[r.no]??r.p))*a);
   // ゴールした馬は止めずに、そのまま走り抜けさせる（見た目だけ）
-  const fa=this.finAt||(this.finAt={});m.rank.forEach(r=>{if(r.fin){fa[r.no]??=now;const t=(now-fa[r.no])/1000;pos[r.no]=L+25*t+58*(1-Math.exp(-t/.9))}});  // 秒速90mから25mへ、だんだん速度を落とす
+  const fa=this.finAt||(this.finAt={});m.rank.forEach(r=>{if(r.fin){fa[r.no]??=simNow;const t=(simNow-fa[r.no])/1000;pos[r.no]=L+25*t+58*(1-Math.exp(-t/.9))}});  // 秒速90mから25mへ、だんだん速度を落とす（スロー中は遅く）
   const lead=Math.max(...Object.values(pos));
-  if(!this.climax&&L-lead<=400){this.climax=true;this.banner={t:"最後の直線！",until:now+1300}}
+  if(m.straight&&!this.black){this.black={until:now+500}}
+  if(!this.climax&&(m.straight||L-lead<=400))this.climax=true;
+  // 最後の直線：画面を真っ黒にして文字だけ出し、0.5秒置く
+  if(this.black&&now<this.black.until){g.fillStyle="#000";g.fillRect(0,0,W,H);txt("最後の直線！",W/2,H/2+20,64,"#ffd84a","center");return}
   g.imageSmoothingEnabled=false;
   g.fillStyle="#0c120e";g.fillRect(0,0,W,64);txt(`第${Host.race}レース`,24,44,32,"#ffd84a");
   txt(m.left?`残り ${m.left}m`:"ゴール！",W-24,44,26,"#fff","right");
@@ -307,10 +320,10 @@ const IPad={
   if(!this.goalDone&&fins.length){this.goalDone=true;const w=fins[0].no;
    const mg=fins.length>1?0:L-Math.max(...m.rank.filter(r=>r.no!==w).map(r=>r.p)),label=this.margin(mg);
    if(mg<3){const snap=document.createElement("canvas");snap.width=W;snap.height=H;snap.getContext("2d").drawImage(c,0,0);
-    this.photo={snap,line:Math.round(X(L)),until:now+2600};this.banner={t:`1着 ${w}番　${label}差`,until:now+2600+2200};this.holdUntil=now+2600+2200}
-   else{this.banner={t:`1着 ${w}番　${label}`,until:now+2200};this.holdUntil=now+2200}}
+    this.photo={snap,line:Math.round(X(L)),until:now+2000};this.banner={t:`1着 ${w}番　${label}差`,until:now+2000+2000};this.holdUntil=now+2000+2000}
+   else{this.banner={t:`1着 ${w}番　${label}`,until:now+1000+2000,from:now+1000};this.holdUntil=now+1000+2000}}
   // 大きな文字の帯
-  if(this.banner&&now<this.banner.until&&!(this.photo&&now<this.photo.until)){g.fillStyle="#000b";g.fillRect(0,H/2-46,W,84);txt(this.banner.t,W/2,H/2+14,48,"#ffd84a","center")}
+  if(this.banner&&now<this.banner.until&&now>=(this.banner.from||0)&&!(this.photo&&now<this.photo.until)){g.fillStyle="#000b";g.fillRect(0,H/2-46,W,84);txt(this.banner.t,W/2,H/2+14,48,"#ffd84a","center")}
  },
  /* 馬の横顔（16x16を3倍）。枠は勝負服の色 */
  faceTile(g,h,x,y){const f=this.horseFrames(h).face;g.imageSmoothingEnabled=false;
